@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>업무 대시보드 · 링코</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages.css">
+</head>
+<body data-page="tasks">
+  <div class="app-shell" data-app-frame>
+    <main class="main" id="main">
+      <section class="content wide" aria-labelledby="tasksTitle">
+        <p class="eyebrow">PROJECT DASHBOARD</p>
+        <h1 class="page-title" id="tasksTitle">업무 대시보드</h1>
+        <p class="lead">프로젝트의 업무 상태와 다음 작업을 확인하세요.</p>
+        <div class="dashboard-summary" aria-label="업무 현황 요약">
+          <div><strong>0</strong><span>전체 업무</span></div>
+          <div><strong>0</strong><span>확인 필요</span></div>
+          <div><strong>0</strong><span>전달 완료</span></div>
+        </div>
+        <div class="toolbar" aria-label="업무 도구">
+          <div class="segmented" aria-label="보기 전환">
+            <button type="button" data-view="list" aria-pressed="true">목록</button>
+            <button type="button" data-view="board" aria-pressed="false">보드</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <label class="sr-only" for="taskFilter">상태 필터</label>
+            <select class="select" id="taskFilter">
+              <option>전체</option><option>진행 중</option><option>확인 대기</option><option>완료</option><option>전달 완료</option>
+            </select>
+            <label class="sr-only" for="taskScope">업무 범위</label>
+            <select class="select" id="taskScope">
+              <option>전체</option><option>내 업무</option><option>진행 중</option>
+            </select>
+            <label class="sr-only" for="taskSort">정렬</label>
+            <select class="select" id="taskSort">
+              <option>최근 업데이트</option><option>상태</option>
+            </select>
+            <button class="button primary-btn" type="button" data-add-task>+ 새 작업</button>
+          </div>
+        </div>
+        <div id="taskList"></div>
+        <div id="taskBoard" class="hidden"></div>
+        <section class="project-summary glass-panel" aria-labelledby="nextTaskTitle">
+          <p class="eyebrow">AI 추천</p>
+          <h2 id="nextTaskTitle">다음 작업 추천</h2>
+          <div class="recommendations">
+            <button class="recommendation" type="button" aria-pressed="false"><strong></strong><span></span></button>
+            <button class="recommendation" type="button" aria-pressed="false"><strong></strong><span></span></button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <script src="../assets/js/store.js"></script>
+  <script src="../env.js"></script>
+  <script src="../assets/js/api.js"></script>
+  <script src="../assets/js/components.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>

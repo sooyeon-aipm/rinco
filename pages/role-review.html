@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>직무 관점별 검토 · 링코</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages.css">
+</head>
+<body data-page="role-review">
+  <div class="app-shell" data-app-frame>
+    <main class="main" id="main">
+      <section class="content wide" aria-labelledby="reviewTitle">
+        <div class="doc-workspace layout-two">
+          <article class="document" aria-label="검토 중인 문서">
+            <p class="eyebrow">자동 저장 · <span data-doc-version></span></p>
+            <h1 class="page-title" id="reviewTitle" data-doc-title></h1>
+            <div id="documentBody"></div>
+          </article>
+          <aside class="ai-panel glass-panel" aria-labelledby="feedbackTitle">
+            <p class="eyebrow">AI REVIEW</p>
+            <h2 id="feedbackTitle">AI 직무별 피드백</h2>
+            <div class="tabs" role="tablist" aria-label="직무 관점">
+              <button class="tab" type="button" role="tab" aria-selected="true" data-role="개발자">개발자 관점</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-role="디자이너">디자이너 관점</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-role="QA">QA 관점</button>
+            </div>
+            <p class="help" id="reviewLive" role="status" aria-live="polite">직무별로 확인이 필요한 내용을 정리했습니다.</p>
+            <div class="review-list" id="reviewList"></div>
+            <a class="button primary-btn full" href="handoff.html" style="text-decoration:none;">핸드오프 준비하기 →</a>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="../assets/js/store.js"></script>
+  <script src="../env.js"></script>
+  <script src="../assets/js/api.js"></script>
+  <script src="../assets/js/components.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>

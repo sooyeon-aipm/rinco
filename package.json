@@ -1,0 +1,10 @@
+{
+  "name": "lingo-html-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "링코 HTML 웹 프로토타입 미리보기",
+  "scripts": {
+    "dev": "node scripts/preview.js",
+    "preview": "node scripts/preview.js"
+  }
+}
