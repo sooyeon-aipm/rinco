@@ -1,3 +1,5 @@
+@import url("https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css");
+
 @font-face {
   font-family: "WantedSans";
   src: url("../../폰트/WantedSans-Regular.otf") format("opentype");
@@ -91,13 +93,13 @@
   --radius-card: 18px;
   --radius-panel: 20px;
   --radius-round: 999px;
-  --sidebar: 264px;
-  --sidebar-compact: 236px;
+  --sidebar: 260px;
+  --sidebar-compact: 260px;
   --main-pad: 28px;
 }
 
 @media (max-width: 1279px) {
-  :root { --sidebar: var(--sidebar-compact); }
+  :root { --sidebar: 260px; }
 }
 
 @media (max-width: 767px) {

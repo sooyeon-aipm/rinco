@@ -1,25 +1,34 @@
 (function () {
   const navItems = [
-    ["홈", "index.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>`, "home"],
-    ["프로젝트", "pages/project-home.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`, "project"],
-    ["최근 작업", "pages/tasks.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`, "tasks"]
+    ["대시보드", "pages/project-home.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>`, "project"],
+    ["AI 기능정의서", "pages/document-draft.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>`, "docs"],
+    ["관점별 검토", "pages/role-review.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>`, "review"],
+    ["태스크 관리", "pages/tasks.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`, "tasks"],
+    ["핸드오프", "pages/handoff.html", `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>`, "handoff"]
   ];
 
   function pageHref(href) {
-    const onHome = document.body.dataset.page === "home";
+    const page = document.body.dataset.page;
+    const onHome = page === "home";
     const clean = href.replace(/^\.\.\//, "");
+    
     if (onHome) return clean;
     if (clean === "index.html") return "../index.html";
-    if (clean.startsWith("pages/")) return clean.replace("pages/", "");
+    if (clean.startsWith("pages/")) {
+      return clean.replace("pages/", "");
+    }
     if (clean.startsWith("assets/")) return `../${clean}`;
     return clean;
   }
 
   function currentKey() {
     const page = document.body.dataset.page;
-    if (page === "document-draft" || page === "role-review") return "docs";
-    if (page === "onboarding-project" || page === "onboarding-role") return "home";
-    return page || "home";
+    if (page === "project") return "project";
+    if (page === "document-draft") return "docs";
+    if (page === "role-review") return "review";
+    if (page === "tasks") return "tasks";
+    if (page === "handoff") return "handoff";
+    return "project";
   }
 
   function navMarkup() {
@@ -45,66 +54,89 @@
       return;
     }
 
-    const isCollapsed = localStorage.getItem("lingo_sidebar_collapsed") === "true";
-    if (isCollapsed) {
-      root.classList.add("sidebar-collapsed");
-    }
+    localStorage.removeItem("lingo_sidebar_collapsed");
 
-    root.insertAdjacentHTML("afterbegin", `
-      <a class="skip-link" href="#main">본문 바로가기</a>
-      <aside class="sidebar" aria-label="주요 메뉴">
-        <div class="sidebar-top">
-          <div class="brand">
-            <img src="${pageHref("assets/images/lingo-symbol.svg")}" alt="링코" onerror="this.style.display='none'">
-            <span class="brand-title">링코</span>
+    const existingSidebar = root.querySelector(".sidebar");
+    if (!existingSidebar) {
+      root.insertAdjacentHTML("afterbegin", `
+        <a class="skip-link" href="#main">본문 바로가기</a>
+        <aside class="sidebar" aria-label="주요 메뉴">
+          <div class="sidebar-top">
+            <div class="brand">
+              <img src="${pageHref("assets/images/lingo-symbol.svg")}" alt="링코" onerror="this.style.display='none'">
+              <span class="brand-title">링코</span>
+            </div>
+            <button class="sidebar-toggle-btn" type="button" data-sidebar-toggle aria-label="사이드바 접기/펼치기" title="사이드바 토글">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="9" y1="3" x2="9" y2="21"></line>
+              </svg>
+            </button>
           </div>
-          <button class="sidebar-toggle-btn" type="button" data-sidebar-toggle aria-label="사이드바 접기/펼치기" title="사이드바 토글">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="9" y1="3" x2="9" y2="21"></line>
-            </svg>
-          </button>
+          
+          <nav aria-label="메인 메뉴">
+            ${navMarkup()}
+          </nav>
+
+          <div class="sidebar-footer">
+            <button class="icon-button footer-action-btn" type="button" data-reset aria-label="처음으로" title="초기화">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.5 2v6h6M21.5 22v-6h-6"></path>
+                <path d="M22 11.5A10 10 0 0 0 3.2 7.2L2.5 8M2 12.5a10 10 0 0 0 18.8 4.3l.7-.8"></path>
+              </svg>
+            </button>
+          </div>
+        </aside>
+
+        <div class="mobile-header">
+          <button class="icon-button" type="button" data-menu-open aria-label="메뉴 열기">☰</button>
+          <strong>링코</strong>
+          <button class="icon-button" type="button" data-notify-open aria-label="알림 열기">🔔<span class="sr-only">${unread}개 미확인</span></button>
         </div>
-        
-        <nav aria-label="메인 메뉴">
+        <div class="sheet-backdrop" data-menu-backdrop></div>
+        <nav class="mobile-sheet" data-menu-sheet aria-label="모바일 메뉴" tabindex="-1">
+          <div class="brand"><img src="${pageHref("assets/images/lingo-symbol.svg")}" alt=""><div><span class="brand-title">링코</span><span class="brand-subtitle">AI 협업 워크스페이스</span></div></div>
           ${navMarkup()}
         </nav>
+      `);
+    } else {
+      // If already statically present, update aria-current
+      const current = currentKey();
+      const links = existingSidebar.querySelectorAll(".nav-link");
+      links.forEach((l) => {
+        const href = l.getAttribute("href") || "";
+        const isActive = (current === "project" && href.includes("project-home")) ||
+                         (current === "docs" && href.includes("document-draft")) ||
+                         (current === "review" && href.includes("role-review")) ||
+                         (current === "tasks" && href.includes("tasks")) ||
+                         (current === "handoff" && href.includes("handoff"));
+        if (isActive) {
+          l.setAttribute("aria-current", "page");
+        } else {
+          l.removeAttribute("aria-current");
+        }
+      });
+    }
 
-        <div class="sidebar-footer">
-          <button class="icon-button footer-action-btn" type="button" aria-label="프로필" title="프로필">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          </button>
-        </div>
-      </aside>
-
-      <div class="mobile-header">
-        <button class="icon-button" type="button" data-menu-open aria-label="메뉴 열기">☰</button>
-        <strong>링코</strong>
-        <button class="icon-button" type="button" data-notify-open aria-label="알림 열기">🔔<span class="sr-only">${unread}개 미확인</span></button>
-      </div>
-      <div class="sheet-backdrop" data-menu-backdrop></div>
-      <nav class="mobile-sheet" data-menu-sheet aria-label="모바일 메뉴" tabindex="-1">
-        <div class="brand"><img src="${pageHref("assets/images/lingo-symbol.svg")}" alt=""><div><span class="brand-title">링코</span><span class="brand-subtitle">AI 협업 워크스페이스</span></div></div>
-        ${navMarkup()}
-      </nav>
-    `);
     const main = root.querySelector(".main");
-    if (main) {
+    const existingTopbar = root.querySelector(".topbar");
+    if (main && !existingTopbar) {
       main.insertAdjacentHTML("afterbegin", `
         <header class="topbar">
           <p class="topbar-title">${state.project.name || "링코 AI 워크스페이스"}</p>
           <nav class="topbar-nav" aria-label="빠른 메뉴">
+            <a href="${pageHref("pages/project-home.html")}" ${currentKey() === "project" ? 'aria-current="page"' : ""}>대시보드</a>
+            <a href="${pageHref("pages/document-draft.html")}" ${currentKey() === "docs" ? 'aria-current="page"' : ""}>AI 문서</a>
+            <a href="${pageHref("pages/role-review.html")}" ${currentKey() === "review" ? 'aria-current="page"' : ""}>관점별 검토</a>
             <a href="${pageHref("pages/tasks.html")}" ${currentKey() === "tasks" ? 'aria-current="page"' : ""}>Tasks</a>
-            <a href="${pageHref("pages/document-draft.html")}" ${currentKey() === "docs" ? 'aria-current="page"' : ""}>Docs</a>
             <a href="${pageHref("pages/handoff.html")}" ${currentKey() === "handoff" ? 'aria-current="page"' : ""}>Handoff</a>
           </nav>
-          <input class="search" type="search" aria-label="프로젝트 검색" placeholder="프로젝트 문서 검색">
           <button class="icon-button" type="button" data-notify-open aria-label="알림 열기">🔔</button>
         </header>
       `);
+    } else if (existingTopbar) {
+      const title = existingTopbar.querySelector(".topbar-title");
+      if (title && state.project.name) title.textContent = state.project.name;
     }
   }
 
@@ -200,10 +232,7 @@
       }
     });
     document.querySelector("[data-sidebar-toggle]")?.addEventListener("click", () => {
-      const root = document.querySelector("[data-app-frame]");
-      if (!root) return;
-      const collapsed = root.classList.toggle("sidebar-collapsed");
-      localStorage.setItem("lingo_sidebar_collapsed", collapsed ? "true" : "false");
+      // Sidebar is locked to 260px fixed width for permanent layout stability
     });
 
 
@@ -214,14 +243,29 @@
     });
   }
 
+  let initialized = false;
   window.LingoComponents = {
     init() {
+      if (initialized) return;
+      const root = document.querySelector("[data-app-frame]");
+      if (!root) return;
+      initialized = true;
+
+      const page = document.body ? document.body.dataset.page || "" : "";
       const simplePages = ["home", "onboarding-project", "onboarding-role"];
+      
       renderFrame();
-      if (!simplePages.includes(document.body.dataset.page)) {
+      if (!simplePages.includes(page)) {
+        root.classList.add("has-sidebar");
         renderNotifications();
         bindOverlays();
       }
     }
   };
+
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", () => window.LingoComponents.init());
+  } else {
+    window.LingoComponents.init();
+  }
 })();

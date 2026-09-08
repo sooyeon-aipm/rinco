@@ -66,8 +66,13 @@ const server = http.createServer((req, res) => {
   }
 
   // Static File Server
-  let filePath = path.join(__dirname, req.url === '/' ? 'index.html' : req.url);
-  filePath = filePath.split('?')[0]; // Remove query params
+  let decodedUrl = "/";
+  try {
+    decodedUrl = decodeURIComponent(req.url.split('?')[0]);
+  } catch (e) {
+    decodedUrl = req.url.split('?')[0];
+  }
+  let filePath = path.join(__dirname, decodedUrl === '/' ? 'index.html' : decodedUrl);
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {

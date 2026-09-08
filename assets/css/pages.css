@@ -134,7 +134,7 @@
 
 /* Workspace Home Content & Design Mock Alignment */
 .workspace-home-content {
-  max-width: 1040px;
+  max-width: 1200px;
   margin: 0 auto;
   padding-bottom: 60px;
 }
@@ -148,7 +148,7 @@
 }
 
 .hero-text-group .page-title {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--color-text);
@@ -244,18 +244,32 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 10px;
+  margin-top: 12px;
+  gap: 12px;
   font-size: 13px;
   color: var(--color-text-muted);
 }
 
 .prompt-tip {
   margin: 0;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prompt-status {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #405784;
 }
 
 .prompt-counter {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 /* AI Recommendations Section */
@@ -518,10 +532,6 @@
   font-size: 13.5px;
   margin-bottom: 6px;
   color: #334155;
-}
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 22px;
 }
 
 .chat-list, .history-list, .source-list {
@@ -897,7 +907,7 @@
 }
 
 .document h1 {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: #1a263c;

@@ -6,6 +6,8 @@ html {
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: 16px;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -70,13 +72,23 @@ button:disabled {
 
 .app-shell {
   min-height: 100vh;
-  display: grid;
-  grid-template-columns: var(--sidebar) minmax(0, 1fr);
-  transition: grid-template-columns 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  width: 100%;
 }
 
-.app-shell.sidebar-collapsed {
-  grid-template-columns: 76px minmax(0, 1fr);
+.app-shell .sidebar,
+.sidebar {
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+  flex: 0 0 260px !important;
+  box-sizing: border-box !important;
+}
+
+.app-shell .main {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  width: calc(100% - 260px) !important;
 }
 
 body[data-page="home"] .app-shell,
@@ -124,6 +136,10 @@ body[data-page="onboarding-role"] .content {
   position: sticky;
   top: 0;
   height: 100vh;
+  width: var(--sidebar);
+  min-width: var(--sidebar);
+  max-width: var(--sidebar);
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   padding: 24px 16px 20px;
@@ -131,7 +147,8 @@ body[data-page="onboarding-role"] .content {
   background: var(--glass);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset -1px 0 0 rgba(255,255,255,.44);
-  transition: padding 0.25s ease;
+  transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease;
+  box-sizing: border-box;
 }
 
 .sidebar-top {
@@ -361,13 +378,15 @@ body[data-page="onboarding-role"] .content {
   min-width: 0;
 }
 
-.content {
-  width: min(100%, 1120px);
-  margin: 0 auto;
-  padding: 48px var(--main-pad) 80px;
+.content,
+.content.wide,
+.workspace-home-content {
+  width: min(100%, 1200px) !important;
+  max-width: 1200px !important;
+  margin: 0 auto !important;
+  padding: 36px var(--main-pad) 60px !important;
+  box-sizing: border-box !important;
 }
-
-.content.wide { width: min(100%, 1240px); }
 
 .eyebrow {
   margin: 0 0 8px;
@@ -380,7 +399,7 @@ body[data-page="onboarding-role"] .content {
 
 .page-title {
   margin: 0;
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 800;
   line-height: 1.3;
   letter-spacing: -0.02em;
@@ -532,9 +551,11 @@ body[data-page="onboarding-role"] .content {
 }
 
 .choice[aria-pressed="true"] {
-  border-color: var(--color-accent-deep);
-  background: rgba(112,133,196,.14);
-  box-shadow: inset 0 0 0 1px rgba(64,87,132,.28);
+  border-color: #202e46 !important;
+  background: #202e46 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(32, 46, 70, 0.25);
+  transform: translateY(-1px);
 }
 
 .layout-two {
@@ -714,10 +735,6 @@ body[data-page="onboarding-role"] .content {
 }
 
 @media (max-width: 1023px) {
-  .app-shell { display: block; }
-  .sidebar, .topbar { display: none; }
-  .mobile-header { display: flex; }
-  .content { padding: 32px 16px 64px; }
   .layout-two { grid-template-columns: 1fr; }
   .ai-panel {
     position: static;
@@ -726,6 +743,10 @@ body[data-page="onboarding-role"] .content {
 }
 
 @media (max-width: 767px) {
+  .app-shell { display: block; }
+  .sidebar, .topbar { display: none !important; }
+  .mobile-header { display: flex; }
+  .content { padding: 32px 16px 64px; }
   .document { padding: 28px 20px; }
   .search { display: none; }
 }

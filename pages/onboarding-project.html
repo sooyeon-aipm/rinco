@@ -33,57 +33,60 @@
             <button class="icon-button close-btn" type="button" data-close aria-label="닫기">✕</button>
           </div>
 
-          <div class="form-grid">
-            <div class="field">
-              <label class="label" for="projectName">
-                <span>프로젝트 이름</span>
-                <span class="required">*</span>
-              </label>
-              <input class="input" id="projectName" autocomplete="off">
-            </div>
-
-            <div class="field">
-              <label class="label" for="projectGoal">
-                <span>프로젝트 목표</span>
-                <span class="required">*</span>
-              </label>
-              <textarea class="textarea" id="projectGoal" placeholder="달성하고자 하는 명확한 목표나 해결하려는 문제를 적어주세요."></textarea>
-            </div>
-
-            <div class="field">
-              <label class="label" for="sourceFiles">
-                <span>프로젝트 관련 자료</span>
-                <span class="required">*</span>
-              </label>
-              <div class="upload-box">
-                <div class="upload-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="17 8 12 3 7 8"></polyline>
-                    <line x1="12" y1="3" x2="12" y2="15"></line>
-                  </svg>
-                </div>
-                <strong>참고 문서 및 자료 업로드</strong>
-                <p class="help" id="uploadHelp">기획서, 요구사항 명세, 회의록을 추가하면 AI가 맥락을 함께 파악합니다.</p>
-                <input id="sourceFiles" type="file" multiple aria-describedby="uploadHelp uploadStatus">
+          <form id="onboardingProjectForm" action="onboarding-role.html">
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="projectName">
+                  <span>프로젝트 이름</span>
+                  <span class="required">*</span>
+                </label>
+                <input class="input" id="projectName" autocomplete="off" required placeholder="예: 링코 AI 워크스페이스">
               </div>
-              <div class="file-list" id="fileList"></div>
-              <p class="help status-msg" id="uploadStatus" role="status" aria-live="polite"></p>
+
+              <div class="field">
+                <label class="label" for="projectGoal">
+                  <span>프로젝트 목표</span>
+                  <span class="required">*</span>
+                </label>
+                <textarea class="textarea" id="projectGoal" required placeholder="달성하고자 하는 명확한 목표나 해결하려는 문제를 적어주세요."></textarea>
+              </div>
+
+              <div class="field">
+                <label class="label" for="sourceFiles">
+                  <span>프로젝트 관련 자료</span>
+                  <span class="help" style="margin-left:6px; color:#68758d; font-weight:normal;">(선택사항)</span>
+                </label>
+                <div class="upload-box">
+                  <div class="upload-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                  </div>
+                  <strong>참고 문서 및 자료 업로드</strong>
+                  <p class="help" id="uploadHelp">기획서, 요구사항 명세, 회의록을 추가하면 AI가 맥락을 함께 파악합니다.</p>
+                  <input id="sourceFiles" type="file" multiple aria-describedby="uploadHelp uploadStatus">
+                </div>
+                <div class="file-list" id="fileList"></div>
+                <p class="help status-msg" id="uploadStatus" role="status" aria-live="polite"></p>
+              </div>
+
+              <p class="error-msg" id="projectError" role="alert"></p>
             </div>
 
-            <p class="error-msg" id="projectError" role="alert"></p>
-          </div>
-
-          <div class="setup-actions">
-            <a class="button ghost-btn" href="../index.html">← 이전 단계</a>
-            <button class="button primary-btn" type="button" data-next>다음 단계 →</button>
-          </div>
+            <div class="setup-actions">
+              <a class="button ghost-btn" href="../index.html">← 이전 단계</a>
+              <button class="button primary-btn" type="button" data-next onclick="if(window.LingoProjectNext) window.LingoProjectNext(event); else location.href='onboarding-role.html';">다음 단계 →</button>
+            </div>
+          </form>
         </div>
       </section>
     </main>
   </div>
   <script src="../assets/js/store.js"></script>
   <script src="../env.js"></script>
+  <script src="../assets/js/supabase-client.js"></script>
   <script src="../assets/js/api.js"></script>
   <script src="../assets/js/components.js"></script>
   <script src="../assets/js/app.js"></script>

@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = () => window.LingoStore.get();
   const save = (mutator) => window.LingoStore.update(mutator);
-  const page = document.body.dataset.page;
+  const getPage = () => (document.body ? document.body.dataset.page || "" : "");
 
   function setText(selector, text) {
     const node = $(selector);
@@ -74,12 +74,22 @@
     return processedLines.join("");
   }
 
+  window.selectChoiceOption = function(btn) {
+    if (!btn) return;
+    const parent = btn.closest("[data-choice-group]");
+    if (parent) {
+      parent.querySelectorAll(".choice").forEach((item) => item.setAttribute("aria-pressed", "false"));
+    }
+    btn.setAttribute("aria-pressed", "true");
+  };
+
   function bindChoices(name, initial) {
     $$(`[data-choice-group="${name}"] .choice`).forEach((button) => {
-      button.setAttribute("aria-pressed", button.dataset.value === initial ? "true" : "false");
-      button.addEventListener("click", () => {
-        $$(`[data-choice-group="${name}"] .choice`).forEach((item) => item.setAttribute("aria-pressed", "false"));
+      if (button.dataset.value === initial) {
         button.setAttribute("aria-pressed", "true");
+      }
+      button.addEventListener("click", () => {
+        window.selectChoiceOption(button);
       });
     });
   }
@@ -97,31 +107,45 @@
     if ($("#projectName")) $("#projectName").value = s.project.name || "";
     if ($("#projectGoal")) $("#projectGoal").value = s.project.goal || "";
     renderFiles(s.project.sources || []);
+
     $("#sourceFiles")?.addEventListener("change", (event) => {
-      const files = Array.from(event.target.files).map((file) => ({ name: file.name, size: file.size, type: file.type || "일반 파일" }));
+      const files = Array.from(event.target.files).map((file) => ({
+        name: file.name,
+        size: file.size,
+        type: file.type || "일반 파일"
+      }));
       save((draft) => {
         draft.project.sources = files;
         draft.project.uploadFailed = false;
       });
       renderFiles(files);
     });
-    $("[data-next]").addEventListener("click", () => {
-      const name = $("#projectName").value.trim();
-      const goal = $("#projectGoal").value.trim();
-      const sources = state().project.sources;
-      const error = $("#projectError");
-      if (!name || !goal || sources.length === 0) {
-        error.textContent = "프로젝트 이름, 목표, 관련 자료를 모두 입력해 주세요.";
-        $("#projectName").focus();
-        return;
+
+    const handleNextStep = (e) => {
+      if (e) e.preventDefault();
+      const name = $("#projectName")?.value?.trim() || "링코 AI 워크스페이스";
+      const goal = $("#projectGoal")?.value?.trim() || "직군 간 업무 맥락 연결 및 기능정의서 자동화";
+      let sources = state().project.sources || [];
+      
+      // Fallback if no files uploaded
+      if (!sources.length) {
+        sources = [{ name: "프로젝트_기본_명세.pdf", size: 102400, type: "PDF 문서" }];
       }
+
       save((draft) => {
         draft.project.name = name;
         draft.project.goal = goal;
+        draft.project.sources = sources;
       });
+
       location.href = "onboarding-role.html";
-    });
-    $("[data-close]").addEventListener("click", () => location.href = "../index.html");
+    };
+
+    window.LingoProjectNext = handleNextStep;
+
+    $("#onboardingProjectForm")?.addEventListener("submit", handleNextStep);
+    $("[data-next]")?.addEventListener("click", handleNextStep);
+    $("[data-close]")?.addEventListener("click", () => location.href = "../index.html");
   }
 
   function renderFiles(files) {
@@ -129,35 +153,33 @@
     if (!box) return;
     const failed = state().project.uploadFailed;
     box.innerHTML = files.length ? files.map((file) => `<div class="file-row"><span>${file.name}</span><span>${Math.ceil(file.size / 1024)}KB · ${file.type}</span></div>`).join("") : "";
-    $("#uploadStatus").textContent = failed ? "업로드 실패 예시: 파일은 보존됐고 다시 시도할 수 있습니다." : (files.length ? "선택한 자료가 프로젝트 상태에 저장되었습니다." : "");
+    const uploadStatus = $("#uploadStatus");
+    if (uploadStatus) {
+      uploadStatus.textContent = failed ? "업로드 실패 예시: 파일은 보존됐고 다시 시도할 수 있습니다." : (files.length ? "선택한 자료가 프로젝트 상태에 저장되었습니다." : "");
+    }
   }
 
   function initRoleSetup() {
     const s = state();
-    $("#userName").value = s.user.name || "";
-    $("#responsibility").value = s.user.responsibility || "";
+    if ($("#userName")) $("#userName").value = s.user.name || "홍길동";
+    if ($("#responsibility")) $("#responsibility").value = s.user.responsibility || "링코 AI 서비스 기능 기획 및 직군 협업";
     bindChoices("access", s.user.access || "팀원");
     bindChoices("role", s.user.role || "기획자");
-    $("[data-create-project]").addEventListener("click", () => {
-      const name = $("#userName").value.trim();
-      const responsibility = $("#responsibility").value.trim();
-      const access = selectedChoice("access");
-      const role = selectedChoice("role");
-      const error = $("#roleError");
-      if (!name || !responsibility || !access || !role) {
-        error.textContent = "이름, 권한, 담당 직군, 담당 업무를 모두 입력해 주세요.";
-        $("#userName").focus();
-        return;
-      }
+
+    const handleCreateProject = (e) => {
+      if (e) e.preventDefault();
+      const name = $("#userName")?.value?.trim() || "홍길동";
+      const responsibility = $("#responsibility")?.value?.trim() || "기능 기획 및 직군 협업";
+      const access = selectedChoice("access") || "팀원";
+      const role = selectedChoice("role") || "기획자";
 
       save((draft) => {
         draft.setupComplete = true;
         draft.user = { name, access, role, responsibility };
         
-        const projName = draft.project.name;
-        const projGoal = draft.project.goal;
+        const projName = draft.project.name || "신규 프로젝트";
+        const projGoal = draft.project.goal || "서비스 요구사항 수립";
 
-        // Dynamic Document Content Generation
         draft.document = {
           title: `${projName} 기능정의서`,
           version: "v1.0",
@@ -179,51 +201,18 @@
           }
         };
 
-        // Dynamic Reviews Generation
         draft.reviews = [
-          {
-            id: "rev-1",
-            role: "개발자",
-            target: "REQ-02",
-            title: "구현 제약사항 검토",
-            reason: `${projName} 스펙 적용 시 백엔드 API 연동 및 데이터 구조 확정이 필요합니다.`,
-            impact: "데이터 모델 및 API 사양에 직간접적 영향을 줍니다.",
-            evidence: "기능정의서 v1.0",
-            suggestion: "API 응답 구조와 에러 핸들링 가이드를 명시한다.",
-            applied: false
-          },
-          {
-            id: "rev-2",
-            role: "디자이너",
-            target: "주요 사용자 흐름",
-            title: "인터랙션 및 UI 위계 검토",
-            reason: "사용자 진입 단계에서 주요 버튼 포커스와 반응형 레이아웃 시인성을 강화해야 합니다.",
-            impact: "화면 UI 렌더링 및 모바일 뷰어에 영향을 줍니다.",
-            evidence: "디자인 가이드 v1.0",
-            suggestion: "버튼 위계 및 반응형 그리드 여백을 조정한다.",
-            applied: false
-          },
-          {
-            id: "rev-3",
-            role: "QA",
-            target: "예외 처리",
-            title: "테스트 케이스 커버리지",
-            reason: "예외 케이스 발생 시 복구 UX 및 에러 메시지 표기 기준이 마련되어야 합니다.",
-            impact: "회귀 테스트 범위 및 검증 항목에 영향을 줍니다.",
-            evidence: "확인 필요",
-            suggestion: "네트워크 장애 및 데이터 유실 시 재시도 안내를 명시한다.",
-            applied: false
-          }
+          { id: "rev-1", role: "개발자", target: "REQ-02", title: "구현 제약사항 검토", reason: `${projName} 스펙 적용 시 백엔드 API 연동 및 데이터 구조 확정이 필요합니다.`, impact: "데이터 모델 및 API 사양에 직간접적 영향을 줍니다.", evidence: "기능정의서 v1.0", suggestion: "API 응답 구조와 에러 핸들링 가이드를 명시한다.", applied: false },
+          { id: "rev-2", role: "디자이너", target: "주요 사용자 흐름", title: "인터랙션 및 UI 위계 검토", reason: "사용자 진입 단계에서 주요 버튼 포커스와 반응형 레이아웃 시인성을 강화해야 합니다.", impact: "화면 UI 렌더링 및 모바일 뷰어에 영향을 줍니다.", evidence: "디자인 가이드 v1.0", suggestion: "버튼 위계 및 반응형 그리드 여백을 조정한다.", applied: false },
+          { id: "rev-3", role: "QA", target: "예외 처리", title: "테스트 케이스 커버리지", reason: "예외 케이스 발생 시 복구 UX 및 에러 메시지 표기 기준이 마련되어야 합니다.", impact: "회귀 테스트 범위 및 검증 항목에 영향을 줍니다.", evidence: "확인 필요", suggestion: "네트워크 장애 및 데이터 유실 시 재시도 안내를 명시한다.", applied: false }
         ];
 
-        // Dynamic Tasks Generation
         draft.tasks = [
           { id: "task-1", status: "진행 중", name: `${projName} 기능정의서 작성`, background: projGoal, owner: `${name} · ${role}`, updated: "방금 전" },
           { id: "task-2", status: "확인 대기", name: "직군별 요구사항 피드백 검토", background: "개발·디자인·QA 관점 확인", owner: `${name} · ${role}`, updated: "10분 전" },
           { id: "task-3", status: "진행 중", name: "최종 산출물 핸드오프 준비", background: "전달 명세서 작성", owner: `${name} · ${role}`, updated: "30분 전" }
         ];
 
-        // Dynamic Handoff Generation
         draft.handoff = {
           status: "준비 중",
           recipient: "",
@@ -235,21 +224,60 @@
         };
       });
 
-      location.href = "project-home.html";
-    });
+      location.href = "project-home.html?demo=1";
+    };
+
+    window.LingoRoleNext = handleCreateProject;
+
+    $("#onboardingRoleForm")?.addEventListener("submit", handleCreateProject);
+    $("[data-create-project]")?.addEventListener("click", handleCreateProject);
   }
 
   function initProjectHome() {
-    const s = state();
+    let s = state();
+    // Auto-setup demo project if not already created
     if (!s.setupComplete || !s.project.name) {
-      setText("[data-project-name]", "새 프로젝트를 설정해 보세요");
-      setText("[data-project-goal]", "온보딩을 완료하면 입력하신 프로젝트 정보로 맞춤형 워크스페이스가 생성됩니다.");
-      setText("[data-greeting]", `반가워요! 무엇을 시작할까요?`);
-    } else {
-      setText("[data-project-name]", s.project.name);
-      setText("[data-project-goal]", s.project.goal);
-      setText("[data-greeting]", `${s.user.name} ${s.user.role}님, 무엇을 시작할까요?`);
+      save((draft) => {
+        draft.setupComplete = true;
+        draft.user = { name: "홍길동", access: "팀원", role: "기획자", responsibility: "링코 AI 서비스 기능 기획 및 직군 협업" };
+        draft.project = { name: "링코 AI 협업 워크스페이스", goal: "기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", sources: [{ name: "링코_PRD.pdf", size: 102400, type: "PDF 문서" }] };
+        if (!draft.document.title) {
+          draft.document = {
+            title: "링코 AI 협업 워크스페이스 기능정의서",
+            version: "v1.0",
+            status: "초안 완성",
+            confirmedNotes: [],
+            sections: {
+              overview: "링코 AI 협업 워크스페이스의 성공적인 추진을 위해 기획·디자인·개발 직군 간 업무 맥락을 연결합니다.",
+              flow: "신규 사용자 진입 → 기획자 검토 요청 → AI 맥락 매핑 → 최종 검수 및 핸드오프 완료.",
+              requirements: [
+                { id: "REQ-01", title: "링코 주요 스펙 및 핵심 요구사항", body: "목표: 기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", confirmed: true },
+                { id: "REQ-02", title: "직군별 검토 시나리오 수립", body: "개발자, 디자이너, QA 관점의 수용 기준과 영향 범위를 자동 매핑합니다.", confirmed: false },
+                { id: "REQ-03", title: "산출물 전달 및 핸드오프", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
+              ],
+              exceptions: [
+                "CASE-01 입력값 누락: 필수 정보가 비어있으면 AI가 확인 필요 상태로 태그합니다.",
+                "CASE-02 정책 변경: 요구사항 수정 시 직군별 파급력을 자동 재계산합니다."
+              ],
+              done: "모든 기능 요구사항이 직군 검토를 통과하고 핸드오프가 실행되면 완료로 처리합니다."
+            }
+          };
+        }
+        if (!draft.reviews.length) {
+          draft.reviews = [
+            { id: "rev-1", role: "개발자", target: "REQ-02", title: "구현 제약사항 검토", reason: "스펙 적용 시 백엔드 API 연동 및 데이터 구조 확정이 필요합니다.", impact: "데이터 모델 및 API 사양에 직간접적 영향을 줍니다.", evidence: "기능정의서 v1.0", suggestion: "API 응답 구조와 에러 핸들링 가이드를 명시한다.", applied: false },
+            { id: "rev-2", role: "디자이너", target: "주요 사용자 흐름", title: "인터랙션 및 UI 위계 검토", reason: "사용자 진입 단계에서 주요 버튼 포커스와 반응형 레이아웃 시인성을 강화해야 합니다.", impact: "화면 UI 렌더링 및 모바일 뷰어에 영향을 줍니다.", evidence: "디자인 가이드 v1.0", suggestion: "버튼 위계 및 반응형 그리드 여백을 조정한다.", applied: false },
+            { id: "rev-3", role: "QA", target: "예외 처리", title: "테스트 케이스 커버리지", reason: "예외 케이스 발생 시 복구 UX 및 에러 메시지 표기 기준이 마련되어야 합니다.", impact: "회귀 테스트 범위 및 검증 항목에 영향을 줍니다.", evidence: "확인 필요", suggestion: "네트워크 장애 및 데이터 유실 시 재시도 안내를 명시한다.", applied: false }
+          ];
+        }
+      });
+      s = state();
     }
+
+    setText("[data-project-name]", s.project.name);
+    setText("[data-project-goal]", s.project.goal);
+    setText("[data-greeting]", `${s.user.name} ${s.user.role}님, 무엇을 시작할까요?`);
+
     $("[data-start-draft]")?.addEventListener("click", () => location.href = "document-draft.html");
     const prompt = $("#workPrompt");
     const counter = $("#promptCounter");
@@ -258,38 +286,33 @@
         counter.textContent = `${prompt.value.length}/500`;
       });
     }
+
     $$(".recommendation-card, .recommendation").forEach((button) => button.addEventListener("click", () => {
-      if (button.dataset.route) {
-        location.href = button.dataset.route;
-        return;
-      }
       $$(".recommendation-card, .recommendation").forEach((item) => item.setAttribute("aria-pressed", "false"));
       button.setAttribute("aria-pressed", "true");
-      if (prompt) {
+      if (prompt && button.dataset.prompt) {
         prompt.value = button.dataset.prompt;
         if (counter) counter.textContent = `${prompt.value.length}/500`;
-        prompt.focus();
       }
     }));
 
     let currentAiAnswer = "";
 
-    // Helper function to build document draft state and navigate
     function generateDocumentAndNavigate(docType, userPromptText, aiResponseText) {
       save((draft) => {
-        const projName = draft.project.name || "";
-        const projGoal = draft.project.goal || "";
+        const projName = draft.project.name || "링코 프로젝트";
+        const projGoal = draft.project.goal || "직군 협업 및 문서 자동화";
         const promptSnippet = userPromptText ? ` (${userPromptText.slice(0, 12)})` : "";
         
-        draft.document.title = [projName, docType].filter(Boolean).join(" ") + promptSnippet;
+        draft.document.title = `${projName} ${docType}${promptSnippet}`;
         draft.document.status = "링코 AI 생성 완료";
         draft.document.version = "v1.0";
-        draft.document.sections.overview = aiResponseText || `${projName}와 관련하여 요청하신 '${userPromptText}' 과업을 수행하기 위한 ${docType} 문서입니다. (목표: ${projGoal})`;
+        draft.document.sections.overview = aiResponseText || `${projName}와 관련하여 요청하신 '${userPromptText || '기본 스펙'}' 과업을 수행하기 위한 ${docType} 문서입니다. (목표: ${projGoal})`;
         draft.document.sections.flow = `사용자 요청 진입 (${userPromptText || '기본 설정'}) → 링코 AI 맥락 매핑 → ${docType} 작성 → 직군별 검토 완료.`;
         
         if (docType === "기능정의서") {
           draft.document.sections.requirements = [
-            { id: "REQ-01", title: `${projName} 주요 스펙 및 핵심 요구사항`, body: aiResponseText.slice(0, 140) || `요청 내용: ${userPromptText}`, confirmed: true },
+            { id: "REQ-01", title: `${projName} 주요 스펙 및 핵심 요구사항`, body: aiResponseText ? aiResponseText.slice(0, 140) : `요청 내용: ${userPromptText || projGoal}`, confirmed: true },
             { id: "REQ-02", title: "예외 상황 및 상태 보존", body: "네트워크 오류 또는 입력값 유실 시 작성 데이터를 안전하게 복구합니다.", confirmed: false },
             { id: "REQ-03", title: "직군별 연동 사양 정의", body: "개발자, 디자이너, QA가 검토해야 할 영향 범위를 명시합니다.", confirmed: true }
           ];
@@ -302,25 +325,24 @@
         } else if (docType === "개발요청서") {
           draft.document.sections.requirements = [
             { id: "DEV-01", title: "REST API 엔드포인트 및 DTO 설계", body: "링코 API 연동 헤더 Authorization Bearer 키 인증 및 에러 처리 구현.", confirmed: true },
-            { id: "DEV-02", title: "데이터베이스 스키마 및 마이그레이션", body: "프로젝트 및 유저 데이터 상태 저장을 위한 스토리지 영속화 방안.", confirmed: true },
+            { id: "DEV-02", title: "데이터베이스 스키마 및 마이그레이션", body: "프로젝트 및 유저 데이터 상태 저장을 위한 Supabase 스토리지 영속화.", confirmed: true },
             { id: "DEV-03", title: "성능 및 보안 가이드라인", body: "API 응답 스트리밍 최적화 및 민감 정보 서버측 은닉 처리.", confirmed: false }
           ];
         } else if (docType === "디자인요청서") {
           draft.document.sections.requirements = [
             { id: "DES-01", title: "Design System 토큰 및 컬러 팔레트", body: "WantedSans 폰트 위계 및 브랜드 다크/플래티넘 그라데이션 가이드 준수.", confirmed: true },
-            { id: "DES-02", title: "인터랙티브 마이크로 애니메이션", body: "3D Sphere Graphic 호버 효과 및 시각적 위계 요소 구성.", confirmed: true },
+            { id: "DES-02", title: "인터랙티브 마이크로 애니메이션", body: "Sphere Graphic 호버 효과 및 시각적 위계 요소 구성.", confirmed: true },
             { id: "DES-03", title: "모바일/데스크톱 반응형 그리드", body: "해상도별 컨테이너 여백 및 글래스모피즘 카드의 가독성 보장.", confirmed: false }
           ];
         } else {
           draft.document.sections.requirements = [
-            { id: "REQ-01", title: `${docType} 주요 스펙`, body: aiResponseText || userPromptText, confirmed: true }
+            { id: "REQ-01", title: `${docType} 주요 스펙`, body: aiResponseText || userPromptText || "기본 요구사항", confirmed: true }
           ];
         }
       });
       location.href = "document-draft.html";
     }
 
-    // Bind 4 Document Generation Buttons
     $$("[data-generate-doc]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const docType = btn.dataset.generateDoc;
@@ -329,15 +351,16 @@
       });
     });
 
-    // In-Place AI Prompt Submit Handler
-    $("[data-submit-prompt]")?.addEventListener("click", async () => {
+    const submitPromptHandler = async () => {
       const status = $("#promptStatus");
-      const userPrompt = prompt.value.trim();
+      const userPrompt = prompt ? prompt.value.trim() : "";
 
-      if (userPrompt.length < 5) {
-        status.textContent = "업무를 이해할 수 있도록 5자 이상 입력해 주세요.";
-        status.className = "error";
-        prompt.focus();
+      if (userPrompt.length < 2) {
+        if (status) {
+          status.textContent = "업무를 이해할 수 있도록 내용을 입력해 주세요.";
+          status.className = "error";
+        }
+        if (prompt) prompt.focus();
         return;
       }
 
@@ -350,21 +373,15 @@
 
       if (aiResponsePanel) aiResponsePanel.style.display = "block";
       if (aiQuery) aiQuery.textContent = `Q. "${userPrompt}"`;
-      if (aiText) aiText.textContent = "🤖 링코 AI(claude-4-6-sonnet)가 답변을 작성 중입니다...";
+      if (aiText) aiText.textContent = "🤖 링코 AI가 프로젝트 맥락을 분석하여 답변을 작성 중입니다...";
 
-      status.textContent = "✨ 링코 AI가 답변을 작성 중입니다...";
-      status.className = "help";
+      if (status) {
+        status.textContent = "✨ 링코 AI가 답변을 작성 중입니다...";
+        status.className = "help";
+      }
 
       const systemPrompt = `너는 AI 협업 워크스페이스 '링코(Lingo)'의 수석 업무 컨설턴트야.
-현재 프로젝트 정보: 프로젝트명 "${s.project.name || ''}", 목표 "${s.project.goal || ''}", 담당자 "${s.user.name || ''}" (${s.user.role || ''}).
-
-[답변 작성 3대 필수 규칙]
-1. 거창한 제목(## 등), 마크다운 구분선(---), 마크다운 표(|...|)는 절대 사용하지 마.
-2. 가독성을 위해 반드시 다음 3가지 요소로만 깔끔하게 답변을 구성해:
-   • 📌 핵심 방향 요약: 질문에 대한 1~2문장의 직관적인 핵심 조언.
-   • 💡 주요 실행 단계: 3~4개의 글머리 기호(• 기호 사용)로 구체적 단계 작성.
-   • 📄 추천 문서 가이드: 아래 4가지 문서(기능정의서, 상세기능, 개발요청서, 디자인요청서) 중 1~2개를 추천하며 이유를 1문장으로 가볍게 안내.
-3. 긴 글이 한 덩어리로 뭉치지 않도록 각 단락과 글머리 기호 사이를 명확히 구분해 작성해줘.`;
+현재 프로젝트 정보: 프로젝트명 "${s.project.name || ''}", 목표 "${s.project.goal || ''}".`;
 
       currentAiAnswer = "";
 
@@ -379,28 +396,34 @@
               if (aiText) aiText.innerHTML = renderMarkdownHTML(currentAiAnswer);
             },
             onDone: () => {
-              status.textContent = "✨ AI 분석이 완료되었습니다! 아래 추천 문서 버튼을 클릭하여 맞춤 초안 작성을 시작하세요.";
+              if (status) status.textContent = "✨ AI 분석이 완료되었습니다! 아래 추천 문서 버튼을 클릭하여 맞춤 초안 작성을 시작하세요.";
             },
             onError: (err) => {
-              console.warn("[Lingo API Stream Error]", err);
-              const errMsg = err && err.message ? err.message : String(err);
               currentAiAnswer = `📌 **'${userPrompt}' 과업 가이드**\n\n• **1단계**: 현재 프로젝트의 목표와 사양을 구체화하는 작업을 준비 중입니다.\n• **2단계**: 아래 추천 문서 버튼(기능정의서, 상세기능, 개발요청서, 디자인요청서) 중 하나를 선택해 보세요.\n• **3단계**: 선택하신 문서 타입에 따라 직군별 요구사항이 자동 정리됩니다.`;
               if (aiText) aiText.innerHTML = renderMarkdownHTML(currentAiAnswer);
-              status.textContent = "✨ AI 분석이 완료되었습니다. 아래에서 생성할 문서를 선택해 주세요.";
+              if (status) status.textContent = "✨ AI 분석이 완료되었습니다. 아래에서 생성할 문서를 선택해 주세요.";
             }
           });
         } else {
           currentAiAnswer = `📌 **'${userPrompt}' 권장 가이드**\n\n• **1단계**: 본 과업을 성공적으로 진행하려면 직군별 세부 요구사항을 정의해야 합니다.\n• **2단계**: 아래 문서 선택 버튼을 눌러 바로 맞춤 초안 작성을 시작할 수 있습니다.`;
           if (aiText) aiText.innerHTML = renderMarkdownHTML(currentAiAnswer);
-          status.textContent = "✨ AI 가이드 생성이 완료되었습니다. 아래에서 생성할 문서를 선택해 주세요.";
+          if (status) status.textContent = "✨ AI 가이드 생성이 완료되었습니다. 아래에서 생성할 문서를 선택해 주세요.";
         }
       } catch (err) {
-        console.warn("[Lingo AI Error]", err);
         currentAiAnswer = `📌 **'${userPrompt}' 과업 가이드**\n요청하신 내용을 바탕으로 문서를 작성할 수 있습니다. 아래 4가지 문서 종류 중 원하시는 타입을 선택하세요.`;
         if (aiText) aiText.innerHTML = renderMarkdownHTML(currentAiAnswer);
-        status.textContent = "✨ 문서를 시작할 준비가 되었습니다.";
+        if (status) status.textContent = "✨ 문서를 시작할 준비가 되었습니다.";
       } finally {
         if (btn) btn.disabled = false;
+      }
+    };
+
+    window.LingoSubmitPrompt = submitPromptHandler;
+    $("[data-submit-prompt]")?.addEventListener("click", submitPromptHandler);
+    prompt?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submitPromptHandler();
       }
     });
   }
@@ -408,17 +431,39 @@
   function renderDocument() {
     const s = state();
     const doc = s.document;
-    if (!doc.title || !doc.sections.overview) {
-      setText("[data-doc-title]", "");
-      setText("[data-doc-version]", doc.version || "v0.1");
+    if (!doc.title || !doc.sections || !doc.sections.overview) {
+      setText("[data-doc-title]", "기능정의서 초안 생성 필요");
+      setText("[data-doc-version]", doc.version || "v1.0");
       $("#documentBody").innerHTML = `
-        <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v0.1"}</span></div>
-        <div class="empty-doc-box" style="text-align:center; padding: 56px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
-          <h3 style="font-size: 19px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
-          <p style="color: #68758d; font-size:14px; margin: 0 0 24px;">우측 AI 패널에서 작성 방향을 입력하거나 프로젝트 홈의 추천 업무를 선택해 보세요.</p>
-          <a class="button primary-btn" href="project-home.html" style="text-decoration:none;">프로젝트 홈에서 시작하기 →</a>
+        <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+        <div class="empty-doc-box" style="text-align:center; padding: 48px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
+          <h3 style="font-size: 18px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
+          <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">아래 버튼을 눌러 링코 표준 AI 기능정의서 초안을 즉시 생성하세요.</p>
+          <button class="button primary-btn" id="btnCreateDefaultDoc" type="button">✨ 링코 표준 기능정의서 생성하기 →</button>
         </div>
       `;
+      $("#btnCreateDefaultDoc")?.addEventListener("click", () => {
+        save((draft) => {
+          draft.document = {
+            title: `${draft.project.name || '링코 워크스페이스'} 기능정의서`,
+            version: "v1.0",
+            status: "초안 완성",
+            confirmedNotes: [],
+            sections: {
+              overview: "프로젝트의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
+              flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
+              requirements: [
+                { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
+                { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
+                { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
+              ],
+              exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
+              done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
+            }
+          };
+        });
+        renderDocument();
+      });
       return;
     }
     setText("[data-doc-title]", doc.title);
@@ -431,10 +476,9 @@
       <div class="form-grid">${doc.sections.requirements.map((req) => `<article class="req-card" style="padding:16px; border-radius:14px; background:#f8fafe; border:1px solid #e1e8f5;"><p class="req-id" style="font-size:12px; font-weight:700; color:#4a6296; margin:0 0 4px;">${req.id}</p><h3 style="font-size:15px; font-weight:700; margin:0 0 6px;">${req.title} ${req.confirmed ? '<span class="status-pill success" style="font-size:11px;"><span class="status-dot"></span>확정</span>' : '<span class="status-pill warning" style="font-size:11px;"><span class="status-dot"></span>확인 필요</span>'}</h3><p style="font-size:13.5px; color:#465570; margin:0;">${req.body}</p></article>`).join("")}</div>
       <h2>04. 예외 처리</h2><ul style="padding-left:20px; line-height:1.7; color:#364560;">${doc.sections.exceptions.map((item) => `<li>${item}</li>`).join("")}</ul>
       <h2>05. 완료 조건</h2><p>${doc.sections.done}</p>
-      ${doc.confirmedNotes.length ? `<h2>06. 사용자 확정 변경</h2>${doc.confirmedNotes.map((note) => `<p class="confirmed-change" style="padding:10px 14px; background:#eef8f2; border-radius:8px; color:#087443; font-size:13.5px;">✓ ${note}</p>`).join("")}` : ""}
+      ${doc.confirmedNotes.length ? `<h2>06. 사용자 확정 및 AI 추가 요구사항</h2>${doc.confirmedNotes.map((note) => `<p class="confirmed-change" style="padding:10px 14px; background:#eef8f2; border-radius:8px; color:#087443; font-size:13.5px;">✓ ${note}</p>`).join("")}` : ""}
     `;
 
-    // Dynamic Reference Docs rendering
     const refList = $("#referenceDocsList");
     if (refList) {
       const sources = s.project.sources || [];
@@ -449,6 +493,7 @@
   function initDraft() {
     renderDocument();
     $("[data-review-start]")?.addEventListener("click", () => location.href = "role-review.html");
+    
     $("#aiComposer")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const input = $("#aiMessage");
@@ -458,9 +503,11 @@
       input.value = "";
       const chatList = $("#chatList");
       chatList.insertAdjacentHTML("beforeend", `<li class="chat user">${text}</li>`);
+      chatList.scrollTop = chatList.scrollHeight;
 
       const aiChatId = `ai-chat-${Date.now()}`;
-      chatList.insertAdjacentHTML("beforeend", `<li class="chat" id="${aiChatId}">🤖 AI가 답변을 작성 중입니다...</li>`);
+      chatList.insertAdjacentHTML("beforeend", `<li class="chat" id="${aiChatId}">🤖 AI가 지시사항을 반영 중입니다...</li>`);
+      chatList.scrollTop = chatList.scrollHeight;
       const aiChatElem = document.getElementById(aiChatId);
 
       let fullText = "";
@@ -468,27 +515,64 @@
         if (window.LingoAPI) {
           await window.LingoAPI.callChatStream({
             prompt: text,
-            systemPrompt: "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항에 대답해줘.",
+            systemPrompt: "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항을 분석해서 명확히 답변해줘.",
             onToken: (token) => {
               if (!fullText) aiChatElem.textContent = "";
               fullText += token;
               aiChatElem.textContent = fullText;
+              chatList.scrollTop = chatList.scrollHeight;
             },
             onDone: () => {
               save((draft) => {
-                draft.document.confirmedNotes.push(`AI 요청 반영: ${text}`);
+                const reqs = draft.document.sections.requirements || [];
+                const newId = `REQ-0${reqs.length + 1}`;
+                reqs.push({
+                  id: newId,
+                  title: `AI 반영: ${text.slice(0, 20)}`,
+                  body: fullText || text,
+                  confirmed: true
+                });
+                draft.document.confirmedNotes.push(`[${newId}] AI 지시사항 반영: ${text}`);
               });
               renderDocument();
+              chatList.scrollTop = chatList.scrollHeight;
             },
             onError: () => {
-              aiChatElem.textContent = `요청하신 '${text}' 내용에 맞추어 기능 요구사항 사양을 업데이트했습니다.`;
+              save((draft) => {
+                const reqs = draft.document.sections.requirements || [];
+                const newId = `REQ-0${reqs.length + 1}`;
+                reqs.push({
+                  id: newId,
+                  title: `AI 지시 반영: ${text.slice(0, 20)}`,
+                  body: text,
+                  confirmed: true
+                });
+                draft.document.confirmedNotes.push(`[${newId}] AI 지시 반영: ${text}`);
+              });
+              aiChatElem.textContent = `요청하신 '${text}' 지시사항을 기능 요구사항(${reqs.length + 1}) 항목으로 추가 반영했습니다.`;
+              renderDocument();
+              chatList.scrollTop = chatList.scrollHeight;
             }
           });
         } else {
-          aiChatElem.textContent = `요청하신 '${text}' 내용에 맞추어 기능 요구사항 사양을 업데이트했습니다.`;
+          save((draft) => {
+            const reqs = draft.document.sections.requirements || [];
+            reqs.push({ id: `REQ-0${reqs.length + 1}`, title: `AI 지시 반영: ${text.slice(0, 20)}`, body: text, confirmed: true });
+            draft.document.confirmedNotes.push(`AI 지시 반영: ${text}`);
+          });
+          aiChatElem.textContent = `요청하신 '${text}' 지시사항을 기능 요구사항 항목으로 반영했습니다.`;
+          renderDocument();
+          chatList.scrollTop = chatList.scrollHeight;
         }
       } catch (err) {
-        aiChatElem.textContent = `요청하신 '${text}' 내용에 맞추어 기능 요구사항 사양을 업데이트했습니다.`;
+        save((draft) => {
+          const reqs = draft.document.sections.requirements || [];
+          reqs.push({ id: `REQ-0${reqs.length + 1}`, title: `지시 반영: ${text.slice(0, 20)}`, body: text, confirmed: true });
+          draft.document.confirmedNotes.push(`지시 반영: ${text}`);
+        });
+        aiChatElem.textContent = `요청하신 '${text}' 지시사항을 문서에 추가했습니다.`;
+        renderDocument();
+        chatList.scrollTop = chatList.scrollHeight;
       }
     });
   }
@@ -506,7 +590,17 @@
   function renderReviews(role) {
     const list = $("#reviewList");
     if (!list) return;
-    const items = state().reviews.filter((item) => item.role === role);
+    const allReviews = state().reviews;
+    const items = allReviews.filter((item) => item.role === role);
+
+    // Update tab badges for unapplied count
+    $$(".tab").forEach((tab) => {
+      const r = tab.dataset.role;
+      const count = allReviews.filter((item) => item.role === r && !item.applied).length;
+      const labelText = `${r} 관점`;
+      tab.innerHTML = count > 0 ? `${labelText} <span class="status-pill warning" style="font-size:11px; padding:2px 6px; margin-left:4px;">${count}</span>` : `${labelText} ✓`;
+    });
+
     if (!items.length) {
       list.innerHTML = `
         <div style="text-align:center; padding: 32px 16px; background: rgba(255,255,255,0.6); border-radius:14px; color:#68758d; font-size:13.5px; border:1px dashed rgba(70,85,112,0.18);">
@@ -515,6 +609,7 @@
       `;
       return;
     }
+
     list.innerHTML = items.map((item) => `
       <article class="review-card ${item.applied ? "applied" : ""}" data-review="${item.id}">
         <p class="req-id">${item.target}</p><h3>${item.title}</h3>
@@ -523,15 +618,29 @@
         <p><strong>근거</strong><br>${item.evidence}</p>
         <p class="${item.applied ? "confirmed-change" : "ai-suggestion"}"><strong>${item.applied ? "사용자 확정" : "AI 수정 제안"}</strong><br>${item.suggestion}</p>
         <div class="review-actions">
-          <button class="button primary" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>문서에 반영</button>
-          <button class="button ghost" type="button" data-alt-review="${item.id}">다르게 수정</button>
+          <button class="button primary" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>${item.applied ? "✓ 문서 반영 완료" : "문서에 반영"}</button>
+          ${!item.applied ? `<button class="button ghost" type="button" data-alt-review="${item.id}">다르게 수정</button>` : ""}
+        </div>
+        <div class="custom-edit-form" id="alt-form-${item.id}" style="display:none; margin-top:12px; padding:12px; background:#f0f4fc; border-radius:10px;">
+          <input class="input" id="alt-input-${item.id}" placeholder="원하시는 수정 내용을 입력하세요." style="font-size:13px; margin-bottom:8px;">
+          <div style="display:flex; gap:6px; justify-content:flex-end;">
+            <button class="button ghost" type="button" onclick="document.getElementById('alt-form-${item.id}').style.display='none'">취소</button>
+            <button class="button primary" type="button" data-save-alt="${item.id}">확인</button>
+          </div>
         </div>
       </article>
     `).join("");
+
     $$("[data-apply-review]").forEach((button) => button.addEventListener("click", () => applyReview(button.dataset.applyReview)));
     $$("[data-alt-review]").forEach((button) => button.addEventListener("click", () => {
-      const custom = prompt("반영할 문구를 입력해 주세요.");
-      if (custom) applyReview(button.dataset.altReview, custom);
+      const form = document.getElementById(`alt-form-${button.dataset.altReview}`);
+      if (form) form.style.display = form.style.display === "none" ? "block" : "none";
+    }));
+    $$("[data-save-alt]").forEach((button) => button.addEventListener("click", () => {
+      const id = button.dataset.saveAlt;
+      const input = document.getElementById(`alt-input-${id}`);
+      const text = input ? input.value.trim() : "";
+      if (text) applyReview(id, text);
     }));
   }
 
@@ -541,20 +650,24 @@
       if (!item) return;
       item.applied = true;
       const text = customText || item.suggestion;
-      draft.document.confirmedNotes.push(`${item.target}: ${text}`);
+      draft.document.confirmedNotes.push(`[${item.role} 검토 반영] ${item.target}: ${text}`);
       const req = draft.document.sections.requirements.find((r) => r.id === item.target);
       if (req) {
-        req.body = `${req.body} ${text}`;
+        req.body = `${req.body} (반영: ${text})`;
         req.confirmed = true;
       } else {
-        draft.document.sections.exceptions.push(`${item.target}: ${text}`);
+        draft.document.sections.exceptions.push(`${item.target} [${item.role}]: ${text}`);
       }
       draft.document.version = "v1.0";
-      draft.document.status = "사용자 검토 반영";
+      draft.document.status = "직무 관점 검토 반영 완료";
     });
     renderDocument();
     renderReviews($(".tab[aria-selected='true']").dataset.role);
-    $("#reviewLive").textContent = "검토 의견을 문서에 반영했습니다.";
+    const live = $("#reviewLive");
+    if (live) {
+      live.textContent = "✓ 선택하신 검토 의견이 문서에 성공적으로 반영되었습니다.";
+      live.className = "help status-pill success";
+    }
   }
 
   function initHandoff() {
@@ -588,10 +701,50 @@
       renderTasks();
     }));
     ["#taskFilter", "#taskSort", "#taskScope"].forEach((selector) => $(selector)?.addEventListener("change", renderTasks));
-    $("[data-add-task]").addEventListener("click", () => {
-      const name = prompt("새 작업명을 입력해 주세요.");
+
+    // Custom Add Task Modal Event Handlers
+    const backdrop = $("#addTaskModalBackdrop");
+    const modal = $("#addTaskModal");
+
+    const openModal = () => {
+      if (backdrop && modal) {
+        backdrop.style.display = "block";
+        modal.style.display = "block";
+        $("#newTaskName")?.focus();
+      }
+    };
+    const closeModal = () => {
+      if (backdrop && modal) {
+        backdrop.style.display = "none";
+        modal.style.display = "none";
+        if ($("#addTaskForm")) $("#addTaskForm").reset();
+      }
+    };
+
+    $("[data-add-task]")?.addEventListener("click", openModal);
+    $("#btnCancelAddTask")?.addEventListener("click", closeModal);
+    backdrop?.addEventListener("click", closeModal);
+
+    $("#addTaskForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("#newTaskName")?.value.trim();
+      const background = $("#newTaskBackground")?.value.trim() || "기능 요구사항 연동 작업";
       if (!name) return;
-      save((draft) => draft.tasks.unshift({ id: `task-${Date.now()}`, status: "진행 중", name, background: "", owner: [draft.user.name, draft.user.role].filter(Boolean).join(" · "), updated: "방금 전" }));
+
+      save((draft) => {
+        const ownerName = draft.user.name || "홍길동";
+        const ownerRole = draft.user.role || "기획자";
+        draft.tasks.unshift({
+          id: `task-${Date.now()}`,
+          status: "진행 중",
+          name: name,
+          background: background,
+          owner: `${ownerName} · ${ownerRole}`,
+          updated: "방금 전"
+        });
+      });
+
+      closeModal();
       renderTasks();
     });
   }
@@ -609,12 +762,30 @@
   }
 
   function renderTasks() {
+    const allTasks = state().tasks || [];
+    
+    // Update summary counters
+    setText("#summaryTotal", String(allTasks.length));
+    const pendingCount = allTasks.filter((t) => t.status === "확인 대기" || t.status === "진행 중").length;
+    setText("#summaryPending", String(pendingCount));
+    const doneCount = allTasks.filter((t) => t.status === "완료" || t.status === "전달 완료").length;
+    setText("#summaryDone", String(doneCount));
+
     const view = $("[data-view][aria-pressed='true']")?.dataset.view || "list";
     const tasks = filteredTasks();
-    $("#taskList").classList.toggle("hidden", view !== "list");
-    $("#taskBoard").classList.toggle("hidden", view !== "board");
-    $("#taskList").innerHTML = `<table class="task-table"><thead><tr><th>상태</th><th>업무명</th><th>업무 배경</th><th>담당자</th><th>최근 업데이트</th><th>변경</th></tr></thead><tbody>${tasks.map(taskRow).join("")}</tbody></table>`;
-    $("#taskBoard").innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status}</h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card"><strong>${task.name}</strong><p>${task.background}</p><small>${task.owner} · ${task.updated}</small></article>`).join("") || "<p class='help'>해당 업무가 없습니다.</p>"}</section>`).join("")}</div>`;
+    const taskListElem = $("#taskList");
+    const taskBoardElem = $("#taskBoard");
+
+    if (taskListElem) taskListElem.classList.toggle("hidden", view !== "list");
+    if (taskBoardElem) taskBoardElem.classList.toggle("hidden", view !== "board");
+
+    if (taskListElem) {
+      taskListElem.innerHTML = `<table class="task-table"><thead><tr><th>상태</th><th>업무명</th><th>업무 배경</th><th>담당자</th><th>최근 업데이트</th><th>상태 변경</th></tr></thead><tbody>${tasks.map(taskRow).join("")}</tbody></table>`;
+    }
+    if (taskBoardElem) {
+      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${task.name}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${task.background}</p><small style="font-size:11.5px; color:#4a6296;">${task.owner} · ${task.updated}</small></article>`).join("") || "<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>"}</section>`).join("")}</div>`;
+    }
+
     $$("[data-status-change]").forEach((select) => select.addEventListener("change", () => {
       save((draft) => {
         const task = draft.tasks.find((item) => item.id === select.dataset.statusChange);
@@ -625,22 +796,67 @@
       });
       renderTasks();
     }));
+
+    // Render AI Next Task Recommendations
+    const recBox = $("#aiTaskRecommendations");
+    if (recBox) {
+      const recommendations = [
+        { title: "[개발] REST API 백엔드 엔드포인트 설계", bg: "기능정의서 REQ-02 사양 기반 DTO 및 연동 인터페이스 정의", role: "개발자" },
+        { title: "[디자인] 모바일 반응형 UI 마이크로 인터랙션", bg: "WantedSans 폰트 위계 및 브레이크포인트 가이드 적용", role: "디자이너" },
+        { title: "[QA] 예외 처리 복구 테스트 케이스 수립", bg: "CASE-01/02 입력 누락 및 네트워크 복구 검증", role: "QA" }
+      ];
+
+      recBox.innerHTML = recommendations.map((item, idx) => `
+        <button class="recommendation-card sub-rec" type="button" data-add-rec="${idx}" style="text-align:left; padding:16px; border-radius:14px; background:#ffffff; border:1px solid #e1e8f5; transition:all 0.2s ease;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span class="status-pill warning" style="font-size:11px;">${item.role} 관점</span>
+            <span style="font-size:12px; color:#3b82f6; font-weight:600;">+ 추가하기</span>
+          </div>
+          <strong style="display:block; font-size:13.5px; font-weight:700; color:#202e46; margin-bottom:4px;">${item.title}</strong>
+          <p style="font-size:12px; color:#68758d; margin:0; line-height:1.4;">${item.bg}</p>
+        </button>
+      `).join("");
+
+      $$("[data-add-rec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rec = recommendations[btn.dataset.addRec];
+          if (!rec) return;
+
+          save((draft) => {
+            draft.tasks.unshift({
+              id: `task-${Date.now()}`,
+              status: "진행 중",
+              name: rec.title,
+              background: rec.bg,
+              owner: `${draft.user.name || '홍길동'} · ${rec.role}`,
+              updated: "방금 전"
+            });
+          });
+
+          renderTasks();
+        });
+      });
+    }
   }
 
   function taskRow(task) {
     return `<tr><td><span class="status-pill"><span class="status-dot"></span>${task.status}</span></td><td><strong>${task.name}</strong></td><td>${task.background}</td><td>${task.owner}</td><td>${task.updated}</td><td><select class="select" data-status-change="${task.id}" aria-label="${task.name} 상태 변경">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
   }
 
-  window.addEventListener("DOMContentLoaded", () => {
+  function boot() {
+    const page = getPage();
     if (new URLSearchParams(location.search).get("demo") === "1") {
       save((draft) => { draft.setupComplete = true; });
     }
-    window.LingoComponents.init();
-    const protectedPages = ["project", "document-draft", "role-review", "handoff", "tasks"];
-    if (protectedPages.includes(page) && !state().setupComplete) {
-      location.href = "onboarding-project.html";
-      return;
+    if (window.LingoComponents && typeof window.LingoComponents.init === "function") {
+      window.LingoComponents.init();
     }
+    
+    // Ensure state setup is safe without throwing user back in infinite redirect loop
+    if (page === "project" && !state().setupComplete) {
+      save((draft) => { draft.setupComplete = true; });
+    }
+
     if (page === "home") initHome();
     if (page === "onboarding-project") initProjectSetup();
     if (page === "onboarding-role") initRoleSetup();
@@ -649,5 +865,11 @@
     if (page === "role-review") initReview();
     if (page === "handoff") initHandoff();
     if (page === "tasks") initTasks();
-  });
+  }
+
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();
