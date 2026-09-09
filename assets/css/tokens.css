@@ -1,48 +1,58 @@
-@import url("https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css");
-
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-Regular.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-Regular.otf") format("opentype"),
+       url("../../폰트/WantedSans-Regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-Medium.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-Medium.otf") format("opentype"),
+       url("../../폰트/WantedSans-Medium.otf") format("opentype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-SemiBold.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-SemiBold.otf") format("opentype"),
+       url("../../폰트/WantedSans-SemiBold.otf") format("opentype");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-Bold.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-Bold.otf") format("opentype"),
+       url("../../폰트/WantedSans-Bold.otf") format("opentype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-ExtraBold.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-ExtraBold.otf") format("opentype"),
+       url("../../폰트/WantedSans-ExtraBold.otf") format("opentype");
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "WantedSans";
-  src: url("../../폰트/WantedSans-Black.otf") format("opentype");
+  font-family: "Wanted Sans";
+  src: local("Wanted Sans"), local("WantedSans"),
+       url("../fonts/WantedSans-Black.otf") format("opentype"),
+       url("../../폰트/WantedSans-Black.otf") format("opentype");
   font-weight: 900;
   font-style: normal;
   font-display: swap;
@@ -66,12 +76,13 @@
   --glass-blur: blur(24px) saturate(128%);
   --glass-border: 1px solid rgba(255, 255, 255, 0.62);
   --shadow-panel: 0 18px 52px rgba(32, 46, 70, 0.12);
-  --font-sans: "WantedSans", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Wanted Sans", "WantedSans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --heading-xl: 40px;
   --heading-lg: 32px;
   --heading-md: 24px;
   --heading-sm: 19px;
   --heading-xs: 17px;
+  --body-base: 14px;
   --body-lg: 19px;
   --body-md: 17px;
   --body-sm: 15px;
@@ -93,13 +104,13 @@
   --radius-card: 18px;
   --radius-panel: 20px;
   --radius-round: 999px;
-  --sidebar: 260px;
-  --sidebar-compact: 260px;
+  --sidebar: 240px;
+  --sidebar-compact: 64px;
   --main-pad: 28px;
 }
 
 @media (max-width: 1279px) {
-  :root { --sidebar: 260px; }
+  :root { --sidebar: 240px; }
 }
 
 @media (max-width: 767px) {

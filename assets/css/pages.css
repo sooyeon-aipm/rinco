@@ -1174,7 +1174,9 @@
   .recommendations,
   .handoff-grid { grid-template-columns: 1fr; }
   .workspace-hero {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
   }
   .context-stack {
     justify-content: flex-start;
@@ -1183,6 +1185,12 @@
 }
 
 @media (max-width: 767px) {
+  .workspace-home-content { padding-left: 16px; padding-right: 16px; }
+  .workspace-hero { margin-bottom: 20px; }
+  .hero-text-group { width: 100%; min-width: 0; }
+  .hero-text-group .page-title { font-size: 26px; line-height: 1.28; overflow-wrap: anywhere; word-break: break-word; }
+  .context-stack { max-width: none; width: 100%; justify-content: flex-start; }
+  .prompt-textarea { min-height: 132px; }
   .home-hero .page-title {
     max-width: 260px;
     margin-left: auto;

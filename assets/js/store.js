@@ -114,40 +114,12 @@
       mutator(state);
       save(state);
 
-      // Trigger automatic Supabase sync if LingoSupabase is loaded
+      // Authenticated users only: keep the browser cache responsive, then sync the full workspace.
       if (window.LingoSupabase) {
         window.LingoSupabase.autoSaveDebounced("storeSync", () => {
-          if (state.user && state.user.name) {
-            window.LingoSupabase.saveProfile({
-              id: "00000000-0000-0000-0000-000000000001", // Default demo user UUID
-              name: state.user.name,
-              access_level: state.user.access || "팀원",
-              primary_role: state.user.role || "기획자",
-              responsibility: state.user.responsibility || ""
-            });
-          }
-          if (state.project && state.project.name) {
-            window.LingoSupabase.saveProject({
-              id: "00000000-0000-0000-0000-000000000002", // Default demo project UUID
-              owner_id: "00000000-0000-0000-0000-000000000001",
-              name: state.project.name,
-              goal: state.project.goal || "",
-              status: "active"
-            });
-          }
-          if (state.document && state.document.title) {
-            window.LingoSupabase.saveDocument({
-              id: "00000000-0000-0000-0000-000000000003",
-              project_id: "00000000-0000-0000-0000-000000000002",
-              title: state.document.title,
-              document_type: "기능정의서",
-              version: state.document.version || "v1.0",
-              status: "draft",
-              overview: state.document.sections.overview || "",
-              user_flow: state.document.sections.flow || "",
-              done_criteria: state.document.sections.done || ""
-            });
-          }
+          window.LingoSupabase.syncState(state).catch((error) => {
+            console.warn("[Supabase sync] 저장에 실패했습니다.", error);
+          });
         }, 1000);
       }
 

@@ -3,7 +3,6 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = () => window.LingoStore.get();
   const save = (mutator) => window.LingoStore.update(mutator);
-  const getPage = () => (document.body ? document.body.dataset.page || "" : "");
 
   function setText(selector, text) {
     const node = $(selector);
@@ -98,15 +97,135 @@
     return $(`[data-choice-group="${name}"] .choice[aria-pressed="true"]`)?.dataset.value || "";
   }
 
-  function initHome() {
-    $("[data-start]")?.addEventListener("click", () => location.href = "pages/onboarding-project.html");
+  // ========================================================
+  // SPA Router
+  // ========================================================
+  const validRoutes = [
+    "home",
+    "onboarding-project",
+    "onboarding-role",
+    "dashboard",
+    "document-draft",
+    "role-review",
+    "tasks",
+    "handoff"
+  ];
+
+  function getActiveRoute() {
+    const raw = location.hash.replace(/^#\/?/, "").split("?")[0].trim();
+    if (!raw) return "home";
+    if (raw === "project" || raw === "project-home") return "dashboard";
+    if (raw === "docs") return "document-draft";
+    if (raw === "review") return "role-review";
+    return validRoutes.includes(raw) ? raw : "home";
   }
 
-  function initProjectSetup() {
+  function navigate(route) {
+    location.hash = `#/${route}`;
+  }
+  window.navigate = navigate;
+
+  function handleRoute() {
+    const route = getActiveRoute();
+    const s = state();
+
+    // Auto-setup demo project if navigating to workspace routes directly
+    const workspaceRoutes = ["dashboard", "document-draft", "role-review", "tasks", "handoff"];
+    const protectedRoutes = [...workspaceRoutes, "onboarding-project", "onboarding-role"];
+    const isDemo = new URLSearchParams(location.search).get("demo") === "1";
+    if (protectedRoutes.includes(route) && !window.LingoSupabase?.getUser() && !isDemo) {
+      navigate("home");
+      return;
+    }
+    if (workspaceRoutes.includes(route) && (!s.setupComplete || !s.project.name) && !isDemo) {
+      navigate("onboarding-project");
+      return;
+    }
+    if (workspaceRoutes.includes(route) && (!s.setupComplete || !s.project.name) && isDemo) {
+      save((draft) => {
+        draft.setupComplete = true;
+        draft.user = draft.user.name ? draft.user : { name: "홍길동", access: "팀원", role: "기획자", responsibility: "링코 AI 서비스 기능 기획 및 직군 협업" };
+        draft.project = draft.project.name ? draft.project : { name: "링코 AI 협업 워크스페이스", goal: "기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", sources: [{ name: "링코_PRD.pdf", size: 102400, type: "PDF 문서" }] };
+        if (!draft.document.title) {
+          draft.document = {
+            title: "링코 AI 협업 워크스페이스 기능정의서",
+            version: "v1.0",
+            status: "초안 완성",
+            confirmedNotes: [],
+            sections: {
+              overview: "링코 AI 협업 워크스페이스의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
+              flow: "신규 사용자 진입 → 기획자 검토 요청 → AI 맥락 매핑 → 최종 검수 및 핸드오프 완료.",
+              requirements: [
+                { id: "REQ-01", title: "링코 AI 협업 워크스페이스 주요 스펙 정의", body: "기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", confirmed: true },
+                { id: "REQ-02", title: "직군별 검토 시나리오 수립", body: "기획자 및 개발·디자이너·QA 관점의 수용 기준을 검증합니다.", confirmed: false },
+                { id: "REQ-03", title: "산출물 전달 및 핸드오프", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
+              ],
+              exceptions: [
+                "CASE-01 입력값 누락: 필수 정보가 비어있으면 AI가 확인 필요 상태로 태그합니다.",
+                "CASE-02 정책 변경: 요구사항 수정 시 직군별 파급력을 자동 재계산합니다."
+              ],
+              done: "모든 기능 요구사항이 직군 검토를 통과하고 핸드오프가 실행되면 완료로 처리합니다."
+            }
+          };
+        }
+      });
+    }
+
+    // Set body route attribute
+    document.body.dataset.route = route;
+
+    // Toggle view panels
+    $$(".view-panel").forEach((panel) => {
+      if (panel.dataset.view === route) {
+        panel.classList.add("is-active");
+      } else {
+        panel.classList.remove("is-active");
+      }
+    });
+
+    // Update active nav link states in Sidebar and Topbar
+    $$("#sidebarNavList .nav-link, #topbarNav a, .mobile-sheet .nav-link").forEach((link) => {
+      const linkRoute = link.dataset.route;
+      if (linkRoute === route) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+
+    // Update Topbar project title if present
+    if (window.LingoComponents && typeof window.LingoComponents.updateProjectName === "function") {
+      window.LingoComponents.updateProjectName(state().project.name);
+    }
+
+    // Trigger page-specific re-renders
+    if (route === "onboarding-project") renderProjectSetupFields();
+    if (route === "onboarding-role") renderRoleSetupFields();
+    if (route === "dashboard") renderProjectHome();
+    if (route === "document-draft") renderDocument();
+    if (route === "role-review") {
+      renderDocument();
+      renderReviews($(".tab[aria-selected='true']")?.dataset.role || "개발자");
+    }
+    if (route === "tasks") renderTasks();
+    if (route === "handoff") renderHandoff();
+
+    // Reset scroll position to top
+    window.scrollTo(0, 0);
+  }
+
+  // ========================================================
+  // Onboarding 1: Project Setup
+  // ========================================================
+  function renderProjectSetupFields() {
     const s = state();
     if ($("#projectName")) $("#projectName").value = s.project.name || "";
     if ($("#projectGoal")) $("#projectGoal").value = s.project.goal || "";
     renderFiles(s.project.sources || []);
+  }
+
+  function initProjectSetup() {
+    renderProjectSetupFields();
 
     $("#sourceFiles")?.addEventListener("change", (event) => {
       const files = Array.from(event.target.files).map((file) => ({
@@ -127,7 +246,6 @@
       const goal = $("#projectGoal")?.value?.trim() || "직군 간 업무 맥락 연결 및 기능정의서 자동화";
       let sources = state().project.sources || [];
       
-      // Fallback if no files uploaded
       if (!sources.length) {
         sources = [{ name: "프로젝트_기본_명세.pdf", size: 102400, type: "PDF 문서" }];
       }
@@ -138,14 +256,13 @@
         draft.project.sources = sources;
       });
 
-      location.href = "onboarding-role.html";
+      navigate("onboarding-role");
     };
 
     window.LingoProjectNext = handleNextStep;
-
     $("#onboardingProjectForm")?.addEventListener("submit", handleNextStep);
     $("[data-next]")?.addEventListener("click", handleNextStep);
-    $("[data-close]")?.addEventListener("click", () => location.href = "../index.html");
+    $("[data-close]")?.addEventListener("click", () => navigate("home"));
   }
 
   function renderFiles(files) {
@@ -159,12 +276,19 @@
     }
   }
 
-  function initRoleSetup() {
+  // ========================================================
+  // Onboarding 2: Role Setup
+  // ========================================================
+  function renderRoleSetupFields() {
     const s = state();
     if ($("#userName")) $("#userName").value = s.user.name || "홍길동";
     if ($("#responsibility")) $("#responsibility").value = s.user.responsibility || "링코 AI 서비스 기능 기획 및 직군 협업";
     bindChoices("access", s.user.access || "팀원");
     bindChoices("role", s.user.role || "기획자");
+  }
+
+  function initRoleSetup() {
+    renderRoleSetupFields();
 
     const handleCreateProject = (e) => {
       if (e) e.preventDefault();
@@ -224,79 +348,47 @@
         };
       });
 
-      location.href = "project-home.html?demo=1";
+      navigate("dashboard");
     };
 
     window.LingoRoleNext = handleCreateProject;
-
     $("#onboardingRoleForm")?.addEventListener("submit", handleCreateProject);
     $("[data-create-project]")?.addEventListener("click", handleCreateProject);
   }
 
+  // ========================================================
+  // Dashboard / Project Home
+  // ========================================================
+  let currentAiAnswer = "";
+
+  function renderProjectHome() {
+    const s = state();
+    setText("#projectTitle", `${s.project.name || "링코 AI"} 워크스페이스`);
+  }
+
   function initProjectHome() {
-    let s = state();
-    // Auto-setup demo project if not already created
-    if (!s.setupComplete || !s.project.name) {
-      save((draft) => {
-        draft.setupComplete = true;
-        draft.user = { name: "홍길동", access: "팀원", role: "기획자", responsibility: "링코 AI 서비스 기능 기획 및 직군 협업" };
-        draft.project = { name: "링코 AI 협업 워크스페이스", goal: "기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", sources: [{ name: "링코_PRD.pdf", size: 102400, type: "PDF 문서" }] };
-        if (!draft.document.title) {
-          draft.document = {
-            title: "링코 AI 협업 워크스페이스 기능정의서",
-            version: "v1.0",
-            status: "초안 완성",
-            confirmedNotes: [],
-            sections: {
-              overview: "링코 AI 협업 워크스페이스의 성공적인 추진을 위해 기획·디자인·개발 직군 간 업무 맥락을 연결합니다.",
-              flow: "신규 사용자 진입 → 기획자 검토 요청 → AI 맥락 매핑 → 최종 검수 및 핸드오프 완료.",
-              requirements: [
-                { id: "REQ-01", title: "링코 주요 스펙 및 핵심 요구사항", body: "목표: 기획·디자인·개발 직군 간의 맥락 연결 및 기능정의서 자동화", confirmed: true },
-                { id: "REQ-02", title: "직군별 검토 시나리오 수립", body: "개발자, 디자이너, QA 관점의 수용 기준과 영향 범위를 자동 매핑합니다.", confirmed: false },
-                { id: "REQ-03", title: "산출물 전달 및 핸드오프", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
-              ],
-              exceptions: [
-                "CASE-01 입력값 누락: 필수 정보가 비어있으면 AI가 확인 필요 상태로 태그합니다.",
-                "CASE-02 정책 변경: 요구사항 수정 시 직군별 파급력을 자동 재계산합니다."
-              ],
-              done: "모든 기능 요구사항이 직군 검토를 통과하고 핸드오프가 실행되면 완료로 처리합니다."
-            }
-          };
-        }
-        if (!draft.reviews.length) {
-          draft.reviews = [
-            { id: "rev-1", role: "개발자", target: "REQ-02", title: "구현 제약사항 검토", reason: "스펙 적용 시 백엔드 API 연동 및 데이터 구조 확정이 필요합니다.", impact: "데이터 모델 및 API 사양에 직간접적 영향을 줍니다.", evidence: "기능정의서 v1.0", suggestion: "API 응답 구조와 에러 핸들링 가이드를 명시한다.", applied: false },
-            { id: "rev-2", role: "디자이너", target: "주요 사용자 흐름", title: "인터랙션 및 UI 위계 검토", reason: "사용자 진입 단계에서 주요 버튼 포커스와 반응형 레이아웃 시인성을 강화해야 합니다.", impact: "화면 UI 렌더링 및 모바일 뷰어에 영향을 줍니다.", evidence: "디자인 가이드 v1.0", suggestion: "버튼 위계 및 반응형 그리드 여백을 조정한다.", applied: false },
-            { id: "rev-3", role: "QA", target: "예외 처리", title: "테스트 케이스 커버리지", reason: "예외 케이스 발생 시 복구 UX 및 에러 메시지 표기 기준이 마련되어야 합니다.", impact: "회귀 테스트 범위 및 검증 항목에 영향을 줍니다.", evidence: "확인 필요", suggestion: "네트워크 장애 및 데이터 유실 시 재시도 안내를 명시한다.", applied: false }
-          ];
-        }
-      });
-      s = state();
-    }
-
-    setText("[data-project-name]", s.project.name);
-    setText("[data-project-goal]", s.project.goal);
-    setText("[data-greeting]", `${s.user.name} ${s.user.role}님, 무엇을 시작할까요?`);
-
-    $("[data-start-draft]")?.addEventListener("click", () => location.href = "document-draft.html");
+    renderProjectHome();
     const prompt = $("#workPrompt");
     const counter = $("#promptCounter");
-    if (prompt && counter) {
-      prompt.addEventListener("input", () => {
-        counter.textContent = `${prompt.value.length}/500`;
-      });
-    }
 
-    $$(".recommendation-card, .recommendation").forEach((button) => button.addEventListener("click", () => {
-      $$(".recommendation-card, .recommendation").forEach((item) => item.setAttribute("aria-pressed", "false"));
-      button.setAttribute("aria-pressed", "true");
-      if (prompt && button.dataset.prompt) {
-        prompt.value = button.dataset.prompt;
-        if (counter) counter.textContent = `${prompt.value.length}/500`;
+    prompt?.addEventListener("input", () => {
+      if (counter) counter.textContent = `${prompt.value.length}/500`;
+    });
+
+    window.LingoClickRecommendation = function(type, text) {
+      if (prompt) {
+        prompt.value = text;
+        if (counter) counter.textContent = `${text.length}/500`;
+        prompt.focus();
       }
-    }));
-
-    let currentAiAnswer = "";
+      if (type === "doc") {
+        navigate("document-draft");
+      } else if (type === "tasks") {
+        navigate("tasks");
+      } else {
+        window.LingoSubmitPrompt && window.LingoSubmitPrompt();
+      }
+    };
 
     function generateDocumentAndNavigate(docType, userPromptText, aiResponseText) {
       save((draft) => {
@@ -340,7 +432,7 @@
           ];
         }
       });
-      location.href = "document-draft.html";
+      navigate("document-draft");
     }
 
     $$("[data-generate-doc]").forEach((btn) => {
@@ -352,6 +444,7 @@
     });
 
     const submitPromptHandler = async () => {
+      const s = state();
       const status = $("#promptStatus");
       const userPrompt = prompt ? prompt.value.trim() : "";
 
@@ -398,7 +491,7 @@
             onDone: () => {
               if (status) status.textContent = "✨ AI 분석이 완료되었습니다! 아래 추천 문서 버튼을 클릭하여 맞춤 초안 작성을 시작하세요.";
             },
-            onError: (err) => {
+            onError: () => {
               currentAiAnswer = `📌 **'${userPrompt}' 과업 가이드**\n\n• **1단계**: 현재 프로젝트의 목표와 사양을 구체화하는 작업을 준비 중입니다.\n• **2단계**: 아래 추천 문서 버튼(기능정의서, 상세기능, 개발요청서, 디자인요청서) 중 하나를 선택해 보세요.\n• **3단계**: 선택하신 문서 타입에 따라 직군별 요구사항이 자동 정리됩니다.`;
               if (aiText) aiText.innerHTML = renderMarkdownHTML(currentAiAnswer);
               if (status) status.textContent = "✨ AI 분석이 완료되었습니다. 아래에서 생성할 문서를 선택해 주세요.";
@@ -428,56 +521,71 @@
     });
   }
 
+  // ========================================================
+  // Document Draft & Review
+  // ========================================================
   function renderDocument() {
     const s = state();
     const doc = s.document;
+    const targets = $$("#documentBodyDraft, #documentBodyReview, .document-body");
+
     if (!doc.title || !doc.sections || !doc.sections.overview) {
       setText("[data-doc-title]", "기능정의서 초안 생성 필요");
       setText("[data-doc-version]", doc.version || "v1.0");
-      $("#documentBody").innerHTML = `
-        <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
-        <div class="empty-doc-box" style="text-align:center; padding: 48px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
-          <h3 style="font-size: 18px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
-          <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">아래 버튼을 눌러 링코 표준 AI 기능정의서 초안을 즉시 생성하세요.</p>
-          <button class="button primary-btn" id="btnCreateDefaultDoc" type="button">✨ 링코 표준 기능정의서 생성하기 →</button>
-        </div>
-      `;
-      $("#btnCreateDefaultDoc")?.addEventListener("click", () => {
-        save((draft) => {
-          draft.document = {
-            title: `${draft.project.name || '링코 워크스페이스'} 기능정의서`,
-            version: "v1.0",
-            status: "초안 완성",
-            confirmedNotes: [],
-            sections: {
-              overview: "프로젝트의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
-              flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
-              requirements: [
-                { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
-                { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
-                { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
-              ],
-              exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
-              done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
-            }
-          };
+      targets.forEach((body) => {
+        body.innerHTML = `
+          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+          <div class="empty-doc-box" style="text-align:center; padding: 48px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
+            <h3 style="font-size: 18px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
+            <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">아래 버튼을 눌러 링코 표준 AI 기능정의서 초안을 즉시 생성하세요.</p>
+            <button class="button primary-btn btn-create-default-doc" type="button">✨ 링코 표준 기능정의서 생성하기 →</button>
+          </div>
+        `;
+      });
+      $$(".btn-create-default-doc").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          save((draft) => {
+            draft.document = {
+              title: `${draft.project.name || '링코 워크스페이스'} 기능정의서`,
+              version: "v1.0",
+              status: "초안 완성",
+              confirmedNotes: [],
+              sections: {
+                overview: "프로젝트의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
+                flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
+                requirements: [
+                  { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
+                  { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
+                  { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
+                ],
+                exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
+                done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
+              }
+            };
+          });
+          renderDocument();
         });
-        renderDocument();
       });
       return;
     }
+
     setText("[data-doc-title]", doc.title);
     setText("[data-doc-version]", doc.version);
-    $("#documentBody").innerHTML = `
+
+    const markup = `
       <div class="doc-meta"><span class="status-pill success"><span class="status-dot"></span>${doc.status}</span><span class="status-pill">문서 버전 ${doc.version}</span><span class="status-pill">AI 생성 · 사용자 검토 필요</span></div>
       <h2>01. 기능 개요</h2><p>${doc.sections.overview}</p>
       <h2>02. 주요 사용자 흐름</h2><p>${doc.sections.flow}</p>
       <h2>03. 기능 요구사항</h2>
-      <div class="form-grid">${doc.sections.requirements.map((req) => `<article class="req-card" style="padding:16px; border-radius:14px; background:#f8fafe; border:1px solid #e1e8f5;"><p class="req-id" style="font-size:12px; font-weight:700; color:#4a6296; margin:0 0 4px;">${req.id}</p><h3 style="font-size:15px; font-weight:700; margin:0 0 6px;">${req.title} ${req.confirmed ? '<span class="status-pill success" style="font-size:11px;"><span class="status-dot"></span>확정</span>' : '<span class="status-pill warning" style="font-size:11px;"><span class="status-dot"></span>확인 필요</span>'}</h3><p style="font-size:13.5px; color:#465570; margin:0;">${req.body}</p></article>`).join("")}</div>
-      <h2>04. 예외 처리</h2><ul style="padding-left:20px; line-height:1.7; color:#364560;">${doc.sections.exceptions.map((item) => `<li>${item}</li>`).join("")}</ul>
+      <div class="form-grid">${(doc.sections.requirements || []).map((req) => `<article class="req-card" style="padding:16px; border-radius:14px; background:#f8fafe; border:1px solid #e1e8f5;"><p class="req-id" style="font-size:12px; font-weight:700; color:#4a6296; margin:0 0 4px;">${req.id}</p><h3 style="font-size:15px; font-weight:700; margin:0 0 6px;">${req.title} ${req.confirmed ? '<span class="status-pill success" style="font-size:11px;"><span class="status-dot"></span>확정</span>' : '<span class="status-pill warning" style="font-size:11px;"><span class="status-dot"></span>확인 필요</span>'}</h3><p style="font-size:13.5px; color:#465570; margin:0;">${req.body}</p></article>`).join("")}</div>
+      <h2>04. 예외 처리</h2><ul style="padding-left:20px; line-height:1.7; color:#364560;">${(doc.sections.exceptions || []).map((item) => `<li>${item}</li>`).join("")}</ul>
       <h2>05. 완료 조건</h2><p>${doc.sections.done}</p>
-      ${doc.confirmedNotes.length ? `<h2>06. 사용자 확정 및 AI 추가 요구사항</h2>${doc.confirmedNotes.map((note) => `<p class="confirmed-change" style="padding:10px 14px; background:#eef8f2; border-radius:8px; color:#087443; font-size:13.5px;">✓ ${note}</p>`).join("")}` : ""}
+      ${(doc.confirmedNotes && doc.confirmedNotes.length) ? `<h2>06. 사용자 확정 및 AI 추가 요구사항</h2>${doc.confirmedNotes.map((note) => `<p class="confirmed-change" style="padding:10px 14px; background:#eef8f2; border-radius:8px; color:#087443; font-size:13.5px;">✓ ${note}</p>`).join("")}` : ""}
     `;
+
+    targets.forEach((body) => {
+      body.innerHTML = markup;
+    });
 
     const refList = $("#referenceDocsList");
     if (refList) {
@@ -492,7 +600,7 @@
 
   function initDraft() {
     renderDocument();
-    $("[data-review-start]")?.addEventListener("click", () => location.href = "role-review.html");
+    $("[data-review-start]")?.addEventListener("click", () => navigate("role-review"));
     
     $("#aiComposer")?.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -549,7 +657,7 @@
                 });
                 draft.document.confirmedNotes.push(`[${newId}] AI 지시 반영: ${text}`);
               });
-              aiChatElem.textContent = `요청하신 '${text}' 지시사항을 기능 요구사항(${reqs.length + 1}) 항목으로 추가 반영했습니다.`;
+              aiChatElem.textContent = `요청하신 '${text}' 지시사항을 기능 요구사항(${state().document.sections.requirements.length}) 항목으로 추가 반영했습니다.`;
               renderDocument();
               chatList.scrollTop = chatList.scrollHeight;
             }
@@ -590,7 +698,7 @@
   function renderReviews(role) {
     const list = $("#reviewList");
     if (!list) return;
-    const allReviews = state().reviews;
+    const allReviews = state().reviews || [];
     const items = allReviews.filter((item) => item.role === role);
 
     // Update tab badges for unapplied count
@@ -662,7 +770,7 @@
       draft.document.status = "직무 관점 검토 반영 완료";
     });
     renderDocument();
-    renderReviews($(".tab[aria-selected='true']").dataset.role);
+    renderReviews($(".tab[aria-selected='true']")?.dataset.role || "개발자");
     const live = $("#reviewLive");
     if (live) {
       live.textContent = "✓ 선택하신 검토 의견이 문서에 성공적으로 반영되었습니다.";
@@ -670,29 +778,9 @@
     }
   }
 
-  function initHandoff() {
-    const s = state();
-    $("#recipient").value = s.handoff.recipient;
-    $("#handoffMessage").value = s.handoff.message;
-    setText("[data-work-count]", `${s.handoff.additionalWork}건`);
-    setText("[data-effort]", s.handoff.effort);
-    setText("[data-impact]", s.handoff.scheduleImpact);
-    $("[data-run-handoff]").addEventListener("click", () => {
-      save((draft) => {
-        draft.handoff.status = "전달 완료";
-        draft.handoff.recipient = $("#recipient").value.trim();
-        draft.handoff.message = $("#handoffMessage").value.trim();
-        const task = draft.tasks.find((item) => item.name.includes("기능정의서"));
-        if (task) {
-          task.status = "전달 완료";
-          task.updated = "방금 전";
-        }
-      });
-      $("#handoffLive").textContent = "전달이 완료되어 관련 업무 상태가 전달 완료로 변경되었습니다.";
-      $("[data-run-handoff]").disabled = true;
-    });
-  }
-
+  // ========================================================
+  // Tasks
+  // ========================================================
   function initTasks() {
     renderTasks();
     $$("[data-view]").forEach((button) => button.addEventListener("click", () => {
@@ -751,7 +839,7 @@
 
   function filteredTasks() {
     const s = state();
-    let tasks = [...s.tasks];
+    let tasks = [...(s.tasks || [])];
     const filter = $("#taskFilter")?.value || "전체";
     const scope = $("#taskScope")?.value || "전체";
     if (filter !== "전체") tasks = tasks.filter((task) => task.status === filter);
@@ -764,7 +852,6 @@
   function renderTasks() {
     const allTasks = state().tasks || [];
     
-    // Update summary counters
     setText("#summaryTotal", String(allTasks.length));
     const pendingCount = allTasks.filter((t) => t.status === "확인 대기" || t.status === "진행 중").length;
     setText("#summaryPending", String(pendingCount));
@@ -783,7 +870,7 @@
       taskListElem.innerHTML = `<table class="task-table"><thead><tr><th>상태</th><th>업무명</th><th>업무 배경</th><th>담당자</th><th>최근 업데이트</th><th>상태 변경</th></tr></thead><tbody>${tasks.map(taskRow).join("")}</tbody></table>`;
     }
     if (taskBoardElem) {
-      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${task.name}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${task.background}</p><small style="font-size:11.5px; color:#4a6296;">${task.owner} · ${task.updated}</small></article>`).join("") || "<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>"}</section>`).join("")}</div>`;
+      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${task.name}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${task.background}</p><small style="font-size:11.5px; color:#4a6296;">${task.owner} · ${task.updated}</small></article>`).join("") || `<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>`}</section>`).join("")}</div>`;
     }
 
     $$("[data-status-change]").forEach((select) => select.addEventListener("change", () => {
@@ -843,28 +930,69 @@
     return `<tr><td><span class="status-pill"><span class="status-dot"></span>${task.status}</span></td><td><strong>${task.name}</strong></td><td>${task.background}</td><td>${task.owner}</td><td>${task.updated}</td><td><select class="select" data-status-change="${task.id}" aria-label="${task.name} 상태 변경">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
   }
 
-  function boot() {
-    const page = getPage();
+  // ========================================================
+  // Handoff
+  // ========================================================
+  function renderHandoff() {
+    const s = state();
+    if ($("#recipient")) $("#recipient").value = s.handoff.recipient || "";
+    if ($("#handoffMessage")) $("#handoffMessage").value = s.handoff.message || "";
+    setText("[data-work-count]", `${s.handoff.additionalWork || 2}건`);
+    setText("[data-effort]", s.handoff.effort || "약 1.0일");
+    setText("[data-impact]", s.handoff.scheduleImpact || "+0.5일");
+  }
+
+  function initHandoff() {
+    renderHandoff();
+    $("[data-run-handoff]")?.addEventListener("click", () => {
+      save((draft) => {
+        draft.handoff.status = "전달 완료";
+        draft.handoff.recipient = $("#recipient") ? $("#recipient").value.trim() : "";
+        draft.handoff.message = $("#handoffMessage") ? $("#handoffMessage").value.trim() : "";
+        const task = draft.tasks.find((item) => item.name.includes("기능정의서"));
+        if (task) {
+          task.status = "전달 완료";
+          task.updated = "방금 전";
+        }
+      });
+      const live = $("#handoffLive");
+      if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 전달 완료로 변경되었습니다.";
+      const btn = $("[data-run-handoff]");
+      if (btn) btn.disabled = true;
+    });
+  }
+
+  // ========================================================
+  // Boot & Initialization
+  // ========================================================
+  async function boot() {
+    if (window.LingoSupabase) {
+      await window.LingoSupabase.initAuth();
+      await window.LingoSupabase.loadWorkspace().catch((error) => console.warn("[Supabase load] 불러오지 못했습니다.", error));
+    }
     if (new URLSearchParams(location.search).get("demo") === "1") {
       save((draft) => { draft.setupComplete = true; });
     }
+
     if (window.LingoComponents && typeof window.LingoComponents.init === "function") {
       window.LingoComponents.init();
     }
-    
-    // Ensure state setup is safe without throwing user back in infinite redirect loop
-    if (page === "project" && !state().setupComplete) {
-      save((draft) => { draft.setupComplete = true; });
-    }
+    window.LingoAuthUi?.refresh();
 
-    if (page === "home") initHome();
-    if (page === "onboarding-project") initProjectSetup();
-    if (page === "onboarding-role") initRoleSetup();
-    if (page === "project") initProjectHome();
-    if (page === "document-draft") initDraft();
-    if (page === "role-review") initReview();
-    if (page === "handoff") initHandoff();
-    if (page === "tasks") initTasks();
+    // Initialize all views once
+    initProjectSetup();
+    initRoleSetup();
+    initProjectHome();
+    initDraft();
+    initReview();
+    initTasks();
+    initHandoff();
+
+    // Hash change event listener
+    window.addEventListener("hashchange", handleRoute);
+
+    // Initial routing
+    handleRoute();
   }
 
   if (document.readyState === "loading") {

@@ -2,9 +2,6 @@
   const API_KEY_STORAGE_KEY = "lingo.potens_api_key";
   const DEFAULT_API_KEY = "";
   function getApiBaseUrl() {
-    if (location.protocol === "file:" || location.hostname === "" || location.port !== "8080") {
-      return "http://localhost:8080";
-    }
     return "";
   }
   const DEFAULT_MODEL = "claude-4-6-sonnet";
@@ -26,14 +23,13 @@
   }
 
   async function callChat({ prompt, model = DEFAULT_MODEL, systemPrompt = "" }) {
-    const apiKey = getApiKey();
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n[사용자 요청]\n${prompt}` : prompt;
 
     try {
       const response = await fetch(`${getApiBaseUrl()}/api/chat`, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${apiKey}`,
+          "Authorization": `Bearer ${window.LingoSupabase?.getAccessToken() || ""}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -56,14 +52,13 @@
   }
 
   async function callChatStream({ prompt, model = DEFAULT_MODEL, systemPrompt = "", onToken, onDone, onError }) {
-    const apiKey = getApiKey();
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n[사용자 요청]\n${prompt}` : prompt;
 
     try {
       const response = await fetch(`${getApiBaseUrl()}/api/chat-stream`, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${apiKey}`,
+          "Authorization": `Bearer ${window.LingoSupabase?.getAccessToken() || ""}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({

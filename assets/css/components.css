@@ -5,7 +5,7 @@ html {
   background: var(--color-page);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: var(--body-base);
   overflow-y: scroll;
   scrollbar-gutter: stable;
 }
@@ -18,6 +18,7 @@ body {
     radial-gradient(circle at 86% 12%, rgba(154, 170, 218, 0.14), transparent 28%),
     linear-gradient(135deg, #f8f9fc 0%, var(--color-page) 58%, #eef1f8 100%);
   color: var(--color-text);
+  font-size: var(--body-base);
   line-height: 1.5;
   word-break: keep-all;
 }
@@ -78,29 +79,77 @@ button:disabled {
 
 .app-shell .sidebar,
 .sidebar {
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
-  flex: 0 0 260px !important;
-  box-sizing: border-box !important;
+  width: var(--sidebar);
+  min-width: var(--sidebar);
+  max-width: var(--sidebar);
+  flex: 0 0 var(--sidebar);
+  box-sizing: border-box;
 }
 
 .app-shell .main {
-  flex: 1 1 0% !important;
-  min-width: 0 !important;
-  width: calc(100% - 260px) !important;
+  flex: 1 1 0%;
+  min-width: 0;
+  width: calc(100% - var(--sidebar));
 }
 
 body[data-page="home"] .app-shell,
 body[data-page="onboarding-project"] .app-shell,
-body[data-page="onboarding-role"] .app-shell {
+body[data-page="onboarding-role"] .app-shell,
+body[data-route="home"] .app-shell,
+body[data-route="onboarding-project"] .app-shell,
+body[data-route="onboarding-role"] .app-shell {
   display: block;
+}
+
+body[data-route="home"] #appSidebar,
+body[data-route="home"] #appTopbar,
+body[data-route="home"] #mobileHeader,
+body[data-route="onboarding-project"] #appSidebar,
+body[data-route="onboarding-project"] #appTopbar,
+body[data-route="onboarding-project"] #mobileHeader,
+body[data-route="onboarding-role"] #appSidebar,
+body[data-route="onboarding-role"] #appTopbar,
+body[data-route="onboarding-role"] #mobileHeader {
+  display: none !important;
+}
+
+body[data-route="dashboard"] #simpleHeader,
+body[data-route="document-draft"] #simpleHeader,
+body[data-route="role-review"] #simpleHeader,
+body[data-route="tasks"] #simpleHeader,
+body[data-route="handoff"] #simpleHeader {
+  display: none !important;
 }
 
 body[data-page="home"] .content,
 body[data-page="onboarding-project"] .content,
-body[data-page="onboarding-role"] .content {
+body[data-page="onboarding-role"] .content,
+body[data-route="home"] .content,
+body[data-route="onboarding-project"] .content,
+body[data-route="onboarding-role"] .content {
   padding-top: 104px;
+}
+
+/* SPA View Panels */
+.view-panel {
+  display: none;
+  width: 100%;
+}
+
+.view-panel.is-active {
+  display: block;
+  animation: spaFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes spaFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .simple-header {
@@ -273,7 +322,16 @@ body[data-page="onboarding-role"] .content {
 }
 
 /* Collapsed Sidebar Rules */
-.app-shell.sidebar-collapsed .sidebar {
+.app-shell.sidebar-collapsed {
+  --sidebar: var(--sidebar-compact);
+}
+
+.app-shell.sidebar-collapsed .sidebar,
+.app-shell.sidebar-collapsed.has-sidebar .sidebar {
+  width: var(--sidebar-compact);
+  min-width: var(--sidebar-compact);
+  max-width: var(--sidebar-compact);
+  flex-basis: var(--sidebar-compact);
   padding: 24px 12px 20px;
   align-items: center;
 }
@@ -373,6 +431,8 @@ body[data-page="onboarding-role"] .content {
   background: var(--glass-solid);
   backdrop-filter: var(--glass-blur);
 }
+
+.auth-actions { margin-left: auto; display: flex; gap: 8px; }
 
 .main {
   min-width: 0;
@@ -744,6 +804,7 @@ body[data-page="onboarding-role"] .content {
 
 @media (max-width: 767px) {
   .app-shell { display: block; }
+  .app-shell .main { width: 100%; }
   .sidebar, .topbar { display: none !important; }
   .mobile-header { display: flex; }
   .content { padding: 32px 16px 64px; }
