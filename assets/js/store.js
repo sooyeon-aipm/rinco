@@ -1,5 +1,5 @@
 (function () {
-  const KEY = "lingo.state.v3";
+  const KEY = "lingo.state.v5";
 
   // Global Fail-safe Click Handlers to guarantee 100% button responsiveness instantly
   window.selectChoiceOption = function(btn) {
@@ -94,6 +94,8 @@
     try {
       localStorage.removeItem("lingo.prototype.state.v1");
       localStorage.removeItem("lingo.state.v2");
+      localStorage.removeItem("lingo.state.v3");
+      localStorage.removeItem("lingo.state.v4");
       return { ...structuredClone(initialState), ...(JSON.parse(localStorage.getItem(KEY)) || {}) };
     } catch (error) {
       return structuredClone(initialState);

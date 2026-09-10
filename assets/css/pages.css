@@ -308,96 +308,102 @@
 }
 
 .recommendations-grid {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
 
 /* Recommendation Cards */
 .recommendation-card {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.52);
+  background: rgba(255, 255, 255, 0.88);
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 10px 30px rgba(32, 46, 70, 0.05);
 }
 
 .recommendation-card:hover {
   transform: translateY(-3px);
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 16px 36px rgba(32, 46, 70, 0.09);
+  background: #ffffff;
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow: 0 18px 40px rgba(32, 46, 70, 0.09);
 }
 
+/* Primary Hero Card: PRD 만들기 (가장 큰 메인 버튼) */
 .recommendation-card.primary-rec {
-  padding: 24px 28px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.62);
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30px 36px;
+  border-radius: 24px;
+  background: #ffffff;
+  overflow: visible;
+  position: relative;
+  min-height: 120px;
 }
 
 .rec-card-body {
   position: relative;
   z-index: 2;
-  max-width: 540px;
+  max-width: 620px;
 }
 
 .rec-card-title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .rec-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #3b517d;
+  color: #2b4374;
 }
 
 .rec-title {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
-  color: var(--color-text);
+  color: #1e293b;
+  letter-spacing: -0.01em;
 }
 
 .dark-badge {
-  background: #202e46;
-  color: #fff;
-  font-size: 11px;
+  background: #1e293b;
+  color: #ffffff;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
+  letter-spacing: -0.01em;
 }
 
 .rec-desc {
-  font-size: 14px;
-  color: var(--color-text-secondary);
+  font-size: 14.5px;
+  color: #64748b;
   margin: 0;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 /* 3D Sphere Visual Graphic */
 .sphere-graphic {
   position: absolute;
-  right: 84px;
+  right: 90px;
   top: 50%;
   transform: translateY(-50%);
-  width: 96px;
-  height: 96px;
+  width: 104px;
+  height: 104px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #dce4f7 40%, #9cb0e1 75%, #6a7fae 100%);
+  background: radial-gradient(circle at 35% 32%, #ffffff 0%, #e7eefb 45%, #b4c6e8 80%, #879fca 100%);
   box-shadow:
-    0 14px 28px rgba(32, 46, 70, 0.16),
-    inset -8px -8px 18px rgba(45, 60, 95, 0.32),
-    inset 6px 6px 14px rgba(255, 255, 255, 0.9);
+    0 16px 32px rgba(32, 46, 70, 0.16),
+    inset -8px -8px 20px rgba(45, 60, 95, 0.28),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.95);
   pointer-events: none;
   z-index: 1;
 }
@@ -408,48 +414,70 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #fff;
+  background: #ffffff;
   border: 1px solid rgba(70, 85, 112, 0.12);
-  color: var(--color-text-secondary);
-  box-shadow: 0 4px 12px rgba(32, 46, 70, 0.06);
+  color: #64748b;
+  box-shadow: 0 4px 14px rgba(32, 46, 70, 0.06);
   transition: all 0.2s ease;
   flex-shrink: 0;
 }
 
 .recommendation-card:hover .rec-arrow-btn {
-  color: var(--color-text);
+  color: #1e293b;
   transform: translateX(2px);
+  border-color: rgba(70, 85, 112, 0.25);
 }
 
+/* Secondary Sub Cards: 하단 3열 컴팩트 그리드 */
 .sub-recommendations-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  gap: 16px;
 }
 
 .sub-rec {
-  padding: 18px 20px;
-  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: #ffffff;
 }
 
 .sub-rec-content {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-rec-content .rec-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .sub-rec .rec-title {
   display: block;
-  font-size: 15px;
-  margin-bottom: 2px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 4px;
 }
 
 .sub-rec .rec-desc {
   font-size: 13px;
-  color: var(--color-text-muted);
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.sub-rec .rec-arrow-btn {
+  width: 34px;
+  height: 34px;
+  margin-left: 10px;
 }
 
 .meta-row {
@@ -890,11 +918,24 @@
 }
 
 /* Document & Review Workspace Styles */
+.doc-workspace {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
 .doc-workspace.layout-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 390px;
   gap: 24px;
   align-items: start;
+  max-width: 1440px;
+}
+
+@media (max-width: 1360px) {
+  .doc-workspace.layout-two {
+    grid-template-columns: 1fr;
+  }
 }
 
 .document {
@@ -904,6 +945,46 @@
   box-shadow: 0 14px 38px rgba(32, 46, 70, 0.06), 0 2px 6px rgba(32, 46, 70, 0.03);
   border: 1px solid rgba(220, 226, 238, 0.85);
   min-height: 700px;
+}
+
+/* 문서 인라인 편집 인터랙션 스타일 (Notion 스타일) */
+.doc-title-editable {
+  outline: none;
+  border-radius: 10px;
+  padding: 4px 8px;
+  margin: 0 -8px 20px;
+  transition: all 0.2s ease;
+  cursor: text;
+}
+
+.doc-title-editable:hover {
+  background: rgba(112, 133, 196, 0.06);
+}
+
+.doc-title-editable:focus {
+  background: rgba(112, 133, 196, 0.09);
+  box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.35);
+}
+
+.doc-inline-editor {
+  outline: none;
+  cursor: text;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: -14px -16px 20px;
+  transition: all 0.2s ease;
+}
+
+.doc-inline-editor:hover {
+  border-color: rgba(112, 133, 196, 0.2);
+  background: rgba(250, 251, 254, 0.6);
+}
+
+.doc-inline-editor:focus {
+  border-color: rgba(43, 108, 176, 0.4);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(43, 108, 176, 0.12);
 }
 
 .document h1 {
@@ -960,8 +1041,7 @@
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.75);
-  position: sticky;
-  top: 84px;
+  position: static;
 }
 
 .ai-panel h2 {

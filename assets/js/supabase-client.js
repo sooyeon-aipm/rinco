@@ -5,8 +5,10 @@
   const env = window.ENV || {};
   const baseUrl = String(env.SUPABASE_URL || "").replace(/\/$/, "");
   const anonKey = env.SUPABASE_ANON_KEY || "";
+  const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
   let session = null;
   let user = null;
+  let refreshPromise = null;
   const timers = {};
 
   function configured() {
@@ -21,7 +23,72 @@
     };
   }
 
+  function persistSession(nextSession) {
+    session = nextSession;
+    localStorage.setItem(AUTH_KEY, JSON.stringify(nextSession));
+  }
+
+  function clearSession() {
+    localStorage.removeItem(AUTH_KEY);
+    session = null;
+    user = null;
+    window.LingoAuthUi?.refresh?.();
+  }
+
+  function needsTokenRefresh() {
+    return Boolean(session?.access_token) && (!session.expires_at || Date.now() >= Number(session.expires_at) - TOKEN_REFRESH_BUFFER_MS);
+  }
+
+  async function refreshAccessToken() {
+    if (!configured() || !session?.refresh_token) {
+      const error = new Error("로그인 세션이 만료되었습니다.");
+      error.code = "session_expired";
+      throw error;
+    }
+    if (refreshPromise) return refreshPromise;
+
+    refreshPromise = (async () => {
+      const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: {
+          apikey: anonKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refresh_token: session.refresh_token })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.access_token) {
+        const error = new Error("로그인 세션을 갱신하지 못했습니다.");
+        error.code = "session_expired";
+        error.status = response.status;
+        throw error;
+      }
+
+      persistSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || session.refresh_token,
+        expires_at: Date.now() + Number(data.expires_in || 3600) * 1000
+      });
+      return session.access_token;
+    })();
+
+    try {
+      return await refreshPromise;
+    } catch (error) {
+      clearSession();
+      throw error;
+    } finally {
+      refreshPromise = null;
+    }
+  }
+
+  async function getAccessToken() {
+    if (!session?.access_token) return "";
+    return needsTokenRefresh() ? refreshAccessToken() : session.access_token;
+  }
+
   async function request(path, options = {}) {
+    await getAccessToken();
     const response = await fetch(`${baseUrl}${path}`, {
       ...options,
       headers: { ...authHeaders(), ...(options.headers || {}) }
@@ -41,7 +108,7 @@
       refresh_token: params.get("refresh_token") || "",
       expires_at: Date.now() + Number(params.get("expires_in") || 3600) * 1000
     };
-    localStorage.setItem(AUTH_KEY, JSON.stringify(nextSession));
+    persistSession(nextSession);
     history.replaceState({}, document.title, `${location.pathname}${location.search.replace(/[?&]auth_callback=1/, "") || ""}#/dashboard`);
     return nextSession;
   }
@@ -51,12 +118,11 @@
     session = readCallbackSession() || JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
     if (!session?.access_token) return null;
     try {
+      await getAccessToken();
       user = await request("/auth/v1/user");
       return user;
     } catch (error) {
-      localStorage.removeItem(AUTH_KEY);
-      session = null;
-      user = null;
+      clearSession();
       return null;
     }
   }
@@ -71,9 +137,7 @@
     if (session?.access_token) {
       await request("/auth/v1/logout", { method: "POST" }).catch(() => null);
     }
-    localStorage.removeItem(AUTH_KEY);
-    session = null;
-    user = null;
+    clearSession();
     location.hash = "#/home";
     location.reload();
   }
@@ -177,5 +241,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken: () => session?.access_token || "", syncState, loadWorkspace, autoSaveDebounced };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, loadWorkspace, autoSaveDebounced };
 })();
