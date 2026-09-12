@@ -17,18 +17,35 @@
     if (!md) return "";
     let html = escapeHTML(md.trim());
 
-    // 1. Remove unwanted Markdown Table syntax if present
-    html = html.replace(/\|[^\n]+\|\n\|[-|\s]+\|\n(\|[^\n]+\|\n?)+/g, (match) => {
-      const rows = match.trim().split("\n").filter(r => !r.includes("---"));
-      if (rows.length < 2) return "";
-      const contentRows = rows.slice(1).map(row => {
-        const cols = row.split("|").map(c => c.trim()).filter(Boolean);
-        return `<div class="ai-table-row"><strong>${cols[0] || ''}</strong>: ${cols.slice(1).join(" - ")}</div>`;
-      }).join("");
-      return `<div class="ai-table-box">${contentRows}</div>`;
+    // 1. Render Markdown Table as HTML Table
+    html = html.replace(/(?:^|\n)(\|[^\n]+\|)\n(\|[-|\s:]+\|)\n((?:\|[^\n]+\|(?:\n|$))+)/g, (match, header, separator, body) => {
+      const extractCols = (row) => {
+        let r = row.trim();
+        if (r.startsWith('|')) r = r.slice(1);
+        if (r.endsWith('|')) r = r.slice(0, -1);
+        return r.split('|').map(c => c.trim());
+      };
+      
+      const headerCols = extractCols(header);
+      const bodyRows = body.trim().split("\n").map(extractCols);
+      
+      const theadHtml = `<tr>${headerCols.map(col => `<th style="padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;">${col}</th>`).join("")}</tr>`;
+      const tbodyHtml = bodyRows.map(rowCols => `<tr>${rowCols.map(col => `<td style="padding:10px 14px; border:1px solid #e1e8f5;">${col}</td>`).join("")}</tr>`).join("");
+      
+      return `\n<div style="overflow-x:auto; margin:16px 0;">
+        <table style="width:100%; border-collapse:collapse; font-size:13.5px; text-align:left; border:1px solid #e1e8f5;">
+          <thead style="background:#f8fafe;">
+            ${theadHtml}
+          </thead>
+          <tbody>
+            ${tbodyHtml}
+          </tbody>
+        </table>
+      </div>\n`;
     });
 
     // 2. Headings
+    html = html.replace(/^#### (.*$)/gim, '<h5 class="ai-h4" style="font-size:15px; font-weight:700; margin-top:20px; margin-bottom:12px; color:#202e46;">$1</h5>');
     html = html.replace(/^### (.*$)/gim, '<h4 class="ai-h3">$1</h4>');
     html = html.replace(/^## (.*$)/gim, '<h3 class="ai-h2">$1</h3>');
     html = html.replace(/^# (.*$)/gim, '<h2 class="ai-h1">$1</h2>');
