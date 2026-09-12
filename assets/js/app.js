@@ -193,20 +193,21 @@
       window.LingoComponents.updateProjectName(state().project.name);
     }
 
-    // 프로젝트 홈 화면 및 AI 문서작성 화면은 사이드바에 기존 메뉴 대신 AI 에이전트 채팅창 상시 노출
+    // 사이드바 뷰 및 AI 문서작성 하위 메뉴 제어
     const sidebar = $("#appSidebar");
     const sidebarNav = $("#sidebarNav");
     const sidebarHomeChat = $("#sidebarHomeChat");
     const btnToggleSidebarMode = $("#btnToggleSidebarMode");
     const frame = $("#appFrame");
+    const docSubmenu = $("#sidebarDocSubmenu");
 
-    const isAiChatRoute = route === "dashboard" || route === "document-draft";
-    if (isAiChatRoute) {
+    if (route === "dashboard") {
       frame?.style.setProperty("--sidebar", "380px");
       sidebar?.classList.add("sidebar-chat-mode");
       if (sidebarNav) sidebarNav.style.display = "none";
       if (sidebarHomeChat) sidebarHomeChat.style.display = "flex";
       if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "inline-flex";
+      if (docSubmenu) docSubmenu.style.display = "none";
 
       const welcomeHeader = $("#sidebarChatHeader");
       const suggestionChips = $("#chatSuggestionChips");
@@ -214,12 +215,21 @@
       const hasMessages = messagesList && messagesList.children.length > 0;
       if (welcomeHeader) welcomeHeader.style.display = hasMessages ? "none" : "flex";
       if (suggestionChips) suggestionChips.style.display = hasMessages ? "none" : "flex";
+    } else if (route === "document-draft") {
+      frame?.style.removeProperty("--sidebar");
+      sidebar?.classList.remove("sidebar-chat-mode");
+      if (sidebarNav) sidebarNav.style.display = "block";
+      if (sidebarHomeChat) sidebarHomeChat.style.display = "none";
+      if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "inline-flex";
+      if (docSubmenu) docSubmenu.style.display = "flex";
+      updateSidebarDocSubmenu();
     } else {
       frame?.style.removeProperty("--sidebar");
       sidebar?.classList.remove("sidebar-chat-mode");
       if (sidebarNav) sidebarNav.style.display = "block";
       if (sidebarHomeChat) sidebarHomeChat.style.display = "none";
       if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "none";
+      if (docSubmenu) docSubmenu.style.display = "none";
     }
 
     // Trigger page-specific re-renders
@@ -1193,13 +1203,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 | 항목 | 내용 |
 | --- | --- |
-| 실행 계기 (Trigger) | 아직 작성되지 않은 내용입니다. |
-| 실행 전 조건 (Pre-condition) | 아직 작성되지 않은 내용입니다. |
-| 입력 정보 (Input) | 아직 작성되지 않은 내용입니다. |
-| 기본 처리 과정 (Process) | 아직 작성되지 않은 내용입니다. |
-| 처리 결과 (Output) | 아직 작성되지 않은 내용입니다. |
-| 상태 변화 (State Transition) | 미정 |
-| 예외 / 오류 처리 (Exception / Error Handling) | 미정 |
+| 실행 계기 | 아직 작성되지 않은 내용입니다. |
+| 실행 전 조건 | 아직 작성되지 않은 내용입니다. |
+| 입력 정보 | 아직 작성되지 않은 내용입니다. |
+| 기본 처리 과정 | 아직 작성되지 않은 내용입니다. |
+| 처리 결과 | 아직 작성되지 않은 내용입니다. |
+| 상태 변화 | 미정 |
+| 예외 / 오류 처리 | 미정 |
 
 #### C. 기능 완료 기준 및 검증
 
@@ -1678,9 +1688,83 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     }
   }
 
+  function updateSidebarDocSubmenu(currentDocType) {
+    const activeDocType = currentDocType || state().document?.docType || "PRD";
+    $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
+      const type = btn.dataset.docType;
+      const isActive = (type === "PRD" && activeDocType !== "기능정의서") || (type === "기능정의서" && activeDocType === "기능정의서");
+      btn.classList.toggle("is-active", isActive);
+    });
+  }
+
+  function switchDocument(targetDocType) {
+    save((draft) => {
+      if (!draft.document) draft.document = {};
+      const curType = draft.document.docType || "PRD";
+
+      // 1. 현재 문서를 prdDocument 또는 funcSpecDocument에 독립 보존
+      if (curType === "기능정의서") {
+        draft.funcSpecDocument = structuredClone(draft.document);
+      } else {
+        draft.prdDocument = structuredClone(draft.document);
+      }
+
+      // 2. 대상 문서 불러오기 또는 신규 초기화
+      if (targetDocType === "기능정의서") {
+        if (draft.funcSpecDocument && (draft.funcSpecDocument.markdownContent || draft.funcSpecDocument.renderedHtml)) {
+          draft.document = structuredClone(draft.funcSpecDocument);
+        } else {
+          const projName = draft.project?.name || "링코 프로젝트";
+          draft.document = {
+            docType: "기능정의서",
+            title: `${projName} 기능정의서`,
+            version: "v1.0",
+            status: "초안 완성",
+            confirmedNotes: [],
+            markdownContent: DEFAULT_FUNC_SPEC_MARKDOWN,
+            renderedHtml: null,
+            sections: null
+          };
+        }
+      } else {
+        if (draft.prdDocument && (draft.prdDocument.markdownContent || draft.prdDocument.renderedHtml)) {
+          draft.document = structuredClone(draft.prdDocument);
+        } else {
+          const projName = draft.project?.name || "링코 프로젝트";
+          draft.document = {
+            docType: "PRD",
+            title: `${projName} Base PRD`,
+            version: "v1.0",
+            status: "초안 완성",
+            confirmedNotes: [],
+            markdownContent: DEFAULT_PRD_MARKDOWN,
+            renderedHtml: null,
+            sections: null
+          };
+        }
+      }
+    });
+
+    renderDocument();
+    updateSidebarDocSubmenu(targetDocType);
+  }
+  window.switchDocument = switchDocument;
+
   function initDraft() {
     renderDocument();
     $("[data-review-start]")?.addEventListener("click", () => navigate("role-review"));
+
+    // 사이드바 AI 문서작성 하위 메뉴 클릭 이벤트 (PRD / 기능명세서 전환)
+    $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (getActiveRoute() !== "document-draft") {
+          navigate("document-draft");
+        }
+        switchDocument(btn.dataset.docType);
+      });
+    });
 
     // AI 피드백 채팅창 엔터 전송 (Shift+Enter는 줄바꿈)
     const aiMsgInput = $("#aiMessage");
