@@ -176,8 +176,8 @@
     await upsert("project_members", { project_id: state.project.id, user_id: user.id, access_level: state.user.access || "팀원", project_role: state.user.role || "기획자", responsibility: state.user.responsibility || "" }, "project_id,user_id");
     const document = state.document;
     await upsert("documents", {
-      id: document.id, project_id: state.project.id, created_by: user.id, title: document.title || `${state.project.name} 기능정의서`,
-      document_type: "기능정의서", version: document.version || "v1.0", status: "draft",
+      id: document.id, project_id: state.project.id, created_by: user.id, title: document.title || `${state.project.name} 기능명세서`,
+      document_type: document.docType || "기능명세서", version: document.version || "v1.0", status: "draft",
       overview: document.sections?.overview || "", user_flow: document.sections?.flow || "", done_criteria: document.sections?.done || ""
     });
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {

@@ -208,12 +208,56 @@ body[data-route="handoff"] #viewContainer {
   box-sizing: border-box;
 }
 
-/* 3. 오른쪽 AI 패널 자체 스크롤 제거 (문서 영역과 함께 1개의 스크롤로 동작) */
+/* 3. 오른쪽 AI 직무별 피드백 패널 고정 (스크롤 시 위치 이동 없이 고정 유지) */
 .ai-panel {
-  position: static !important;
-  max-height: none !important;
-  overflow: visible !important;
+  position: static;
+  max-height: none;
+  overflow: visible;
 }
+
+body[data-route="role-review"] .ai-panel {
+  position: sticky !important;
+  top: 16px !important;
+  align-self: start !important;
+  max-height: calc(100vh - 120px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+}
+
+body[data-route="role-review"] .ai-panel::-webkit-scrollbar {
+  width: 5px;
+}
+
+body[data-route="role-review"] .ai-panel::-webkit-scrollbar-thumb {
+  background: rgba(70, 85, 112, 0.2);
+  border-radius: 4px;
+}
+
+/* 4. 피드백 반영 시 메인 작업 영역 변경 구역 하이라이트 애니메이션 */
+@keyframes changeHighlightPulse {
+  0% {
+    outline: 3px solid #3b82f6;
+    outline-offset: 4px;
+    background-color: rgba(59, 130, 246, 0.18);
+  }
+  35% {
+    outline: 3px solid #10b981;
+    outline-offset: 4px;
+    background-color: rgba(16, 185, 129, 0.25);
+  }
+  100% {
+    outline: 3px solid transparent;
+    outline-offset: 4px;
+    background-color: transparent;
+  }
+}
+
+.highlight-change-target {
+  animation: changeHighlightPulse 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  border-radius: 8px;
+  scroll-margin-top: 90px;
+}
+
 
 /* 4. 독립 2-패널 프리미엄 스크롤바 디자인 */
 .chat-messages-list::-webkit-scrollbar,
@@ -413,6 +457,59 @@ body[data-route="onboarding-role"] .content {
   background: var(--color-accent-deep);
   content: "";
 }
+
+/* 사이드바 AI 문서작성 하위 서브메뉴 */
+.nav-submenu {
+  list-style: none;
+  margin: 4px 0 6px 36px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid #e1e8f5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.submenu-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #5a6882;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.submenu-link:hover {
+  background: rgba(43, 108, 176, 0.08);
+  color: #1a263c;
+}
+
+.submenu-link.is-active {
+  background: #ebf4ff;
+  color: #2b6cb0;
+  font-weight: 700;
+}
+
+.submenu-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #94a3b8;
+  transition: background 0.15s ease;
+}
+
+.submenu-link.is-active .submenu-dot {
+  background: #2b6cb0;
+}
+
 
 .sidebar-footer {
   margin-top: auto;

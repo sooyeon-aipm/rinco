@@ -64,7 +64,7 @@
               <span class="nav-label">프로젝트 홈</span>
             </a>
           </li>
-          <li>
+          <li class="nav-item-has-submenu">
             <a class="nav-link" href="#/document-draft" data-route="document-draft" title="AI 문서작성">
               <span class="nav-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -76,6 +76,20 @@
               </span>
               <span class="nav-label">AI 문서작성</span>
             </a>
+            <ul class="nav-submenu" id="sidebarDocSubmenu" style="display:none;">
+              <li>
+                <button type="button" class="submenu-link" data-doc-type="PRD" title="Base PRD">
+                  <span class="submenu-dot"></span>
+                  <span class="submenu-text">PRD</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="submenu-link" data-doc-type="기능명세서" title="기능명세서">
+                  <span class="submenu-dot"></span>
+                  <span class="submenu-text">기능명세서</span>
+                </button>
+              </li>
+            </ul>
           </li>
           <li>
             <a class="nav-link" href="#/role-review" data-route="role-review" title="관점별 검토">
@@ -540,11 +554,11 @@
           </section>
         </section>
 
-        <!-- 5. AI 문서 작성 뷰 (PRD / 기능정의서 / 화면설계서 연계) -->
+        <!-- 5. AI 문서 작성 뷰 (PRD / 기능명세서 / 화면설계서 연계) -->
         <section id="view-document-draft" class="view-panel" data-view="document-draft">
           <section class="content wide" aria-labelledby="draftTitle">
             <div class="doc-workspace layout-two">
-              <article class="document" aria-label="기능정의서 문서">
+              <article class="document" aria-label="기능명세서 문서">
                 <p class="eyebrow">문서 초안 · <span data-doc-version></span> · <span style="color:#2b6cb0; font-weight:600;">클릭하여 자유롭게 편집할 수 있습니다</span></p>
                 <h1 class="page-title doc-title-editable" id="draftTitle" data-doc-title contenteditable="true" spellcheck="false" title="클릭하여 제목을 바로 수정할 수 있습니다"></h1>
                 <div class="document-body" id="documentBodyDraft"></div>
@@ -552,7 +566,7 @@
               <aside class="ai-panel glass-panel" aria-labelledby="aiTitle">
                 <p class="eyebrow">AI DOCUMENT</p>
                 <h2 id="aiTitle">AI 문서 작성</h2>
-                <p class="help" id="aiDocSubtitle" data-doc-subtitle>맞춤형 기능정의서를 작성 중입니다.</p>
+                <p class="help" id="aiDocSubtitle" data-doc-subtitle>맞춤형 기능명세서를 작성 중입니다.</p>
                 <div class="progress" aria-label="작성 진행률 100%"><span style="width:100%;"></span></div>
                 <p class="status-pill success" style="margin-top:8px;"><span class="status-dot"></span>작성 완료</p>
                 
@@ -588,8 +602,8 @@
           <section class="content wide" aria-labelledby="reviewTitle">
             <div class="doc-workspace layout-two">
               <article class="document" aria-label="검토 중인 문서">
-                <p class="eyebrow">자동 저장 · <span data-doc-version></span></p>
-                <h1 class="page-title" id="reviewTitle" data-doc-title></h1>
+                <p class="eyebrow">문서 초안 · <span data-doc-version></span> · <span style="color:#2b6cb0; font-weight:600;">클릭하여 자유롭게 편집할 수 있습니다</span></p>
+                <h1 class="page-title doc-title-editable" id="reviewTitle" data-doc-title contenteditable="true" spellcheck="false" title="클릭하여 제목을 바로 수정할 수 있습니다"></h1>
                 <div class="document-body" id="documentBodyReview"></div>
               </article>
               <aside class="ai-panel glass-panel" aria-labelledby="feedbackTitle">
@@ -674,7 +688,7 @@
                   </div>
                   <div class="field">
                     <span class="label">전달 자료</span>
-                    <div class="req-card">✓ 기능정의서 v1.0</div>
+                    <div class="req-card">✓ 기능명세서 v1.0</div>
                     <div class="req-card">✓ 주요 요구사항 명세서</div>
                   </div>
                   <div class="field">
