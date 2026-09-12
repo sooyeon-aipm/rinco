@@ -2160,6 +2160,78 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       live.textContent = "✓ 선택하신 검토 의견이 문서에 성공적으로 반영되었습니다.";
       live.className = "help status-pill success";
     }
+    scrollToChangedDocumentSection(id);
+  }
+
+  function scrollToChangedDocumentSection(id) {
+    const s = state();
+    const item = (s.reviews || []).find((review) => review.id === id);
+    if (!item) return;
+
+    // 관점별 검토 화면의 메인 문서 영역 (#documentBodyReview 우선)
+    const container = $("#documentBodyReview") || $("#documentBodyDraft");
+    if (!container) return;
+
+    setTimeout(() => {
+      let targetEl = null;
+
+      // 1순위: 기능명세서 '## 9. 직군별 검토 현황' 테이블 행 (해당 직무 + '검토 반영')
+      const tableRows = container.querySelectorAll("tr");
+      for (const tr of tableRows) {
+        if (tr.textContent.includes(item.role) && tr.textContent.includes("검토 반영")) {
+          targetEl = tr;
+          break;
+        }
+      }
+
+      // 2순위: 후속 요구사항 연계 카드 (item.target 예: REQ-01, REQ-02)
+      if (!targetEl && item.target && item.target !== "문서 전체") {
+        const reqCards = container.querySelectorAll(".req-card");
+        for (const card of reqCards) {
+          const idElem = card.querySelector(".req-id");
+          if (idElem && (idElem.textContent.includes(item.target) || item.target.includes(idElem.textContent.trim()))) {
+            targetEl = card;
+            break;
+          }
+        }
+      }
+
+      // 3순위: 본문 내 item.target과 일치하는 제목/행/항목
+      if (!targetEl && item.target && item.target !== "문서 전체") {
+        const elements = container.querySelectorAll("h2, h3, h4, th, td, p, li");
+        for (const el of elements) {
+          if (el.textContent.includes(item.target)) {
+            targetEl = el.closest("tr, article, li") || el;
+            break;
+          }
+        }
+      }
+
+      // 4순위: 사용자 확정 및 변경 이력의 최신 반영 박스
+      if (!targetEl) {
+        const confirmedNotes = container.querySelectorAll(".confirmed-change");
+        if (confirmedNotes.length > 0) {
+          targetEl = confirmedNotes[confirmedNotes.length - 1];
+        }
+      }
+
+      if (targetEl) {
+        // 기존 하이라이트 제거
+        container.querySelectorAll(".highlight-change-target").forEach((el) => {
+          el.classList.remove("highlight-change-target");
+        });
+
+        // 타겟 요소 및 tr 하위 td에 하이라이트 애니메이션 클래스 적용
+        targetEl.classList.add("highlight-change-target");
+        if (targetEl.tagName === "TR") {
+          targetEl.querySelectorAll("td").forEach((td) => td.classList.add("highlight-change-target"));
+        }
+
+        // 메인 작업 영역의 변경 구역으로 부드럽게 스크롤
+        // (우측 피드백 패널은 position: sticky이므로 위치 이동 없이 고정됨)
+        targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 60);
   }
 
   // ========================================================
