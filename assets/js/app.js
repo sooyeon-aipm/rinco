@@ -1481,7 +1481,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     if (doc.markdownContent || doc.renderedHtml) {
       const isFuncSpec = doc.docType === "기능정의서";
       const defaultMd = isFuncSpec ? DEFAULT_FUNC_SPEC_MARKDOWN : DEFAULT_PRD_MARKDOWN;
-      const docLabel = isFuncSpec ? "기능명세서 Output Template" : "18개 구획 Base PRD";
+      const docLabel = isFuncSpec ? "기능명세서" : "18개 구획 Base PRD";
       const docColor = isFuncSpec ? "#2b6cb0" : "#6938ef";
       const docBg = isFuncSpec ? "#ebf4ff" : "#f2edff";
 
