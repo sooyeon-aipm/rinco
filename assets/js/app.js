@@ -1874,16 +1874,24 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       });
       save((draft) => {
         draft.reviews = (draft.reviews || []).filter((item) => item.role !== role || item.applied);
-        (result.data.items || []).forEach((item, index) => {
+        const rawFeedbacks = result.data.feedbacks || result.data.items || [];
+        rawFeedbacks.forEach((item, index) => {
           draft.reviews.push({
-            id: `ai-review-${Date.now()}-${index}`,
-            role,
-            target: item.target || "문서 전체",
-            title: item.title || "검토 항목",
+            id: item.feedback_id || item.id || `ai-review-${Date.now()}-${index}`,
+            role: item.feedback_role || role,
+            priority: item.priority || "보통",
+            feedbackType: item.feedback_type || "",
+            target: item.impact_scope || item.target || "문서 전체",
+            title: item.confirmation_point || item.title || "검토 항목",
             reason: item.reason || "",
-            impact: item.impact || "",
-            evidence: item.evidence || "AI 추론",
-            suggestion: item.suggestion || "",
+            impact: item.role_impact || item.impact || "",
+            question: item.confirmation_question || "",
+            evidence: item.evidence_type || item.evidence || "AI 추론",
+            evidenceLocation: item.evidence_location || "",
+            sourceText: item.related_source_text || "",
+            infoState: item.information_state || "",
+            affectedRoles: item.affected_roles || [],
+            suggestion: item.improvement_suggestion || item.suggestion || "",
             applied: false
           });
         });
@@ -1924,14 +1932,26 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       return;
     }
 
+    const priorityBadge = (p) => {
+      if (p === "높음") return `<span class="status-pill warning" style="background:#fee2e2; color:#b91c1c; font-size:11.5px; font-weight:700;"><span class="status-dot" style="background:#ef4444;"></span>우선순위 높음</span>`;
+      if (p === "낮음") return `<span class="status-pill" style="font-size:11.5px;"><span class="status-dot"></span>우선순위 낮음</span>`;
+      return `<span class="status-pill" style="background:#eff6ff; color:#1d4ed8; font-size:11.5px;"><span class="status-dot" style="background:#3b82f6;"></span>우선순위 보통</span>`;
+    };
+
     list.innerHTML = items.map((item) => `
-      <article class="review-card ${item.applied ? "applied" : ""}" data-review="${item.id}">
-        <p class="req-id">${item.target}</p><h3>${item.title}</h3>
-        <p><strong>확인이 필요한 이유</strong><br>${item.reason}</p>
-        <p><strong>${item.role} 업무 영향</strong><br>${item.impact}</p>
-        <p><strong>근거</strong><br>${item.evidence}</p>
-        <p class="${item.applied ? "confirmed-change" : "ai-suggestion"}"><strong>${item.applied ? "사용자 확정" : "AI 수정 제안"}</strong><br>${item.suggestion}</p>
-        <div class="review-actions">
+      <article class="review-card ${item.applied ? "applied" : ""}" data-review="${item.id}" style="padding:20px; border-radius:14px; margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+          ${priorityBadge(item.priority)}
+          ${item.feedbackType ? `<span class="status-pill" style="font-size:11.5px; background:#f1f5f9; color:#475569;">${escapeHTML(item.feedbackType)}</span>` : ""}
+          <p class="req-id" style="margin:0 0 0 auto; font-size:12px; color:#64748b;">${escapeHTML(item.target)}</p>
+        </div>
+        <h3 style="font-size:16px; font-weight:700; color:#1e293b; margin:0 0 12px; line-height:1.4;">${escapeHTML(item.title)}</h3>
+        <p style="margin:0 0 10px; font-size:13.5px; line-height:1.6;"><strong>🔍 확인이 필요한 이유</strong><br>${escapeHTML(item.reason)}</p>
+        <p style="margin:0 0 10px; font-size:13.5px; line-height:1.6;"><strong>⚠️ ${escapeHTML(item.role)} 업무 영향</strong><br>${escapeHTML(item.impact)}</p>
+        ${item.question ? `<p style="margin:0 0 10px; font-size:13.5px; line-height:1.6; background:#f8fafc; padding:8px 12px; border-radius:8px; border-left:3px solid #3b82f6;"><strong>💬 담당자 확인 질문</strong><br>${escapeHTML(item.question)}</p>` : ""}
+        <p style="margin:0 0 10px; font-size:12.5px; color:#64748b;"><strong>📍 근거:</strong> ${escapeHTML(item.evidence)}${item.evidenceLocation ? ` (${escapeHTML(item.evidenceLocation)})` : ""}${item.infoState ? ` · <code>${escapeHTML(item.infoState)}</code>` : ""}</p>
+        <p class="${item.applied ? "confirmed-change" : "ai-suggestion"}" style="margin:12px 0 16px; padding:12px 14px; border-radius:10px; line-height:1.6; font-size:13.5px;"><strong>💡 ${item.applied ? "사용자 확정 내용" : "AI 개선 제안"}</strong><br>${escapeHTML(item.suggestion)}</p>
+        <div class="review-actions" style="display:flex; gap:8px;">
           <button class="button primary" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>${item.applied ? "✓ 문서 반영 완료" : "문서에 반영"}</button>
           ${!item.applied ? `<button class="button ghost" type="button" data-alt-review="${item.id}">다르게 수정</button>` : ""}
         </div>
