@@ -5,8 +5,10 @@
   const save = (mutator) => window.LingoStore.update(mutator);
 
   function setText(selector, text) {
-    const node = $(selector);
-    if (node) node.textContent = text;
+    const nodes = $$(selector);
+    nodes.forEach((node) => {
+      node.textContent = text;
+    });
   }
 
   function escapeHTML(value) {
@@ -1611,9 +1613,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       }
     }
 
-    // A. 문서 제목 실시간 직접 수정 리스너
-    const titleElem = $("#draftTitle");
-    if (titleElem) {
+    // A. 문서 제목 실시간 직접 수정 리스너 (AI 문서작성 및 관점별 검토 연동)
+    const titleElems = $$("#draftTitle, #reviewTitle, [data-doc-title]");
+    titleElems.forEach((titleElem) => {
       titleElem.oninput = () => {
         notifyDocSave("saving");
         clearTimeout(saveTimeout);
@@ -1622,10 +1624,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           save((draft) => {
             draft.document.title = newTitle || `${draft.project.name || "링코"} Base PRD`;
           });
+          titleElems.forEach((other) => {
+            if (other !== titleElem) other.textContent = newTitle;
+          });
           notifyDocSave("saved");
         }, 400);
       };
-    }
+    });
 
     // B. 비주얼 인라인 직접 편집 리스너
     const inlineEditor = $("#docInlineEditor");
