@@ -278,6 +278,20 @@ const ROLE_REVIEW_OUTPUT_PROMPT = `
 - confirmation_point, reason, role_impact, confirmation_question, improvement_suggestion은 모두 동일한 핵심 이슈를 다뤄야 합니다.
 - feedback_count는 실제 feedbacks 배열의 개수와 반드시 같아야 합니다.
 - 피드백이 없으면 "feedback_count": 0, "feedbacks": []로 반환합니다.
+
+## Output Enforcement Rules
+
+각 피드백은 단순한 문제 나열이 아니라 사용자가 다음 행동을 결정할 수 있는 형태로 작성합니다.
+
+- confirmation_point에는 하나의 핵심 확인사항만 작성합니다.
+- reason에는 해당 내용을 확인해야 하는 업무상 이유를 작성합니다.
+- role_impact에는 선택된 직무의 실제 업무 영향을 작성합니다.
+- confirmation_question에는 담당자에게 전달할 수 있는 질문을 작성합니다.
+- improvement_suggestion에는 문서나 업무 정보를 보완할 방향을 작성합니다.
+- 관련 근거가 없으면 임의로 원문이나 출처를 생성하지 않습니다.
+- 결정이 필요한 내용은 AI가 정답을 확정하지 않고 사용자의 판단 대상으로 남깁니다.
+- 일반적인 협업 조언이나 추상적인 설명만 있는 피드백은 출력하지 않습니다.
+- 위 필드들이 하나의 동일한 핵심 이슈를 설명하지 못하면 해당 피드백을 출력하지 않습니다.
 `.trim();
 
 const ROLE_PROMPTS = Object.freeze({
