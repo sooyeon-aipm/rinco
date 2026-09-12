@@ -378,7 +378,7 @@
 
         draft.document = {
           id: crypto.randomUUID(),
-          title: `${projName} 기능정의서`,
+          title: `${projName} 기능명세서`,
           version: "v1.0",
           status: "초안 완성",
           confirmedNotes: [],
@@ -404,8 +404,8 @@
         draft.handoff = {
           status: "준비 중",
           recipient: "",
-          artifacts: [`${projName} 기능정의서 v1.0`, "요구사항 및 직군 검토 명세서"],
-          message: `${projName} 기능정의서 작성이 완료되어 전달드립니다. 개발 검토 부탁드립니다.`,
+          artifacts: [`${projName} 기능명세서 v1.0`, "요구사항 및 직군 검토 명세서"],
+          message: `${projName} 기능명세서 작성이 완료되어 전달드립니다. 개발 검토 부탁드립니다.`,
           additionalWork: 2,
           effort: "약 1.0일",
           scheduleImpact: "+0.5일"
@@ -621,12 +621,12 @@
           return;
         }
 
-        if (docType === "기능정의서") {
+        if (docType === "기능명세서" || docType === "기능정의서") {
           save((draft) => {
             const projName = draft.project.name || "링코 워크스페이스";
             draft.document = {
-              docType: "기능정의서",
-              title: `${projName} 기능정의서`,
+              docType: "기능명세서",
+              title: `${projName} 기능명세서`,
               version: "v1.0",
               status: "초안 완성",
               confirmedNotes: [],
@@ -645,7 +645,7 @@
                 <span class="chat-ai-badge"><span class="chat-ai-badge-dot"></span>링코 AI</span>
               </div>
               <div class="chat-ai-body">
-                <p style="margin:0 0 8px;">✨ <strong>기능정의서 초안</strong>을 생성하여 메인 작업 영역에 불러왔습니다!</p>
+                <p style="margin:0 0 8px;">✨ <strong>기능명세서 초안</strong>을 생성하여 메인 작업 영역에 불러왔습니다!</p>
                 <p style="margin:0; font-size:13px; color:#4a5568;">오른쪽 화면에서 주요 사용자 흐름과 요구사항 사양을 확인해 보세요.</p>
               </div>
             `;
@@ -684,7 +684,7 @@
         <span class="action-label">📄 추천 작업</span>
         <div class="chat-action-chips-btns">
           <button class="button primary-btn" type="button" data-gen="PRD">PRD 작성 →</button>
-          <button class="button ghost-btn" type="button" data-gen="기능정의서">기능정의서 작성 →</button>
+          <button class="button ghost-btn" type="button" data-gen="기능명세서">기능명세서 작성 →</button>
         </div>
       `;
       container.querySelectorAll("[data-gen]").forEach((btn) => {
@@ -1349,7 +1349,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 ## 8. 주요 요구사항
 - **REQ-01**: 18개 구획 기반 Base PRD 표준 자동 생성 기능 [필수 (Must)] \`프로젝트_확정\`
 - **REQ-02**: 직군별(개발/디자인/QA) 관점 검토 및 피드백 제공 [필수 (Must)] \`프로젝트_확정\`
-- **REQ-03**: 후속 기능정의서 및 화면설계서와 100% 연동되는 요구사항 ID 체계 [필수 (Must)] \`프로젝트_확정\`
+- **REQ-03**: 후속 기능명세서 및 화면설계서와 100% 연동되는 요구사항 ID 체계 [필수 (Must)] \`프로젝트_확정\`
 
 ## 9. 핵심 사용자 흐름
 입력 → 처리 → 원본 대조 → 검토 → 핸드오프 단계별 시각 흐름 \`프로젝트_확정\`
@@ -1372,7 +1372,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 - 자료 간 내용 충돌 시 최신 확정 회의록 기준으로 오너 확인 전까지 충돌 블록 유지 \`프로젝트_확정\`
 
 ## 15. 향후 실행 과제
-- 후속 기능정의서 탭 및 화면설계서 탭과의 요구사항 ID 매핑 검증 \`논의_중\`
+- 후속 기능명세서 탭 및 화면설계서 탭과의 요구사항 ID 매핑 검증 \`논의_중\`
 
 ## 16. 요구사항 추적표 (Traceability Matrix)
 타겟 사용자 → 불편 요소(문제) → 시나리오 → 요구사항 → 검증 1:1 계통도
@@ -1390,17 +1390,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const targets = $$("#documentBodyDraft, #documentBodyReview, .document-body");
 
     if (!doc.title || (!doc.markdownContent && (!doc.sections || !doc.sections.overview))) {
-      setText("[data-doc-title]", "PRD / 기능정의서 초안 생성 필요");
+      setText("[data-doc-title]", "PRD / 기능명세서 초안 생성 필요");
       setText("[data-doc-version]", doc.version || "v1.0");
       targets.forEach((body) => {
         body.innerHTML = `
           <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
           <div class="empty-doc-box" style="text-align:center; padding: 48px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
             <h3 style="font-size: 18px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
-            <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">기능정의서보다 먼저 필요한 18개 구획 표준 Base PRD 또는 기능정의서를 즉시 생성하세요.</p>
+            <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">기능명세서보다 먼저 필요한 18개 구획 표준 Base PRD 또는 기능명세서를 즉시 생성하세요.</p>
             <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
               <button class="button primary-btn btn-create-default-prd" type="button">✨ 링코 표준 Base PRD 생성하기 →</button>
-              <button class="button ghost-btn btn-create-default-doc" type="button">기능정의서 생성하기 →</button>
+              <button class="button ghost-btn btn-create-default-doc" type="button">기능명세서 생성하기 →</button>
             </div>
           </div>
         `;
@@ -1424,7 +1424,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                 requirements: [
                   { id: "REQ-01", title: "18개 구획 기반 Base PRD 표준 자동 생성 기능", body: "자료 및 페르소나를 기반으로 순수 한국어 표준 PRD 초안 생성", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true },
                   { id: "REQ-02", title: "직군별(개발/디자인/QA) 관점 검토 및 피드백", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: false },
-                  { id: "REQ-03", title: "3개 탭 협업 문서 연계 ID 체계", body: "PRD 문서에서 기능정의서 및 화면설계서로 요구사항 ID 100% 매핑", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true }
+                  { id: "REQ-03", title: "3개 탭 협업 문서 연계 ID 체계", body: "PRD 문서에서 기능명세서 및 화면설계서로 요구사항 ID 100% 매핑", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true }
                 ],
                 exceptions: ["자료 충돌 시 최신 확정 회의록 기준으로 오너 확인 전까지 충돌 블록 유지"],
                 done: "18개 구획과 검증 지표가 모두 확인되면 완료 상태로 업데이트합니다."
@@ -1435,13 +1435,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         });
       });
 
-      // 기능정의서 초안 생성 (2순위)
+      // 기능명세서 초안 생성 (2순위)
       $$(".btn-create-default-doc").forEach((btn) => {
         btn.addEventListener("click", () => {
           save((draft) => {
             draft.document = {
-              docType: "기능정의서",
-              title: `${draft.project.name || '링코 워크스페이스'} 기능정의서`,
+              docType: "기능명세서",
+              title: `${draft.project.name || '링코 워크스페이스'} 기능명세서`,
               version: "v1.0",
               status: "초안 완성",
               confirmedNotes: [],
@@ -1492,7 +1492,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
     let markup = "";
     if (doc.markdownContent || doc.renderedHtml) {
-      const isFuncSpec = doc.docType === "기능정의서";
+      const isFuncSpec = doc.docType === "기능명세서" || doc.docType === "기능정의서";
       const defaultMd = isFuncSpec ? DEFAULT_FUNC_SPEC_MARKDOWN : DEFAULT_PRD_MARKDOWN;
       const docLabel = isFuncSpec ? "Base 기능명세서" : "18개 구획 Base PRD";
       const docColor = isFuncSpec ? "#2b6cb0" : "#6938ef";
@@ -1535,7 +1535,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         ${nextStepCard}
       `;
     } else {
-      // 기존 기능정의서 포맷
+      // 기존 기능명세서 포맷
       markup = `
         <div class="doc-meta" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
           <span class="status-pill success"><span class="status-dot"></span>${doc.status}</span>
@@ -1624,7 +1624,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         } else {
           if (rawTextarea) {
             const s = state().document;
-            const defaultMd = (s.docType === "기능정의서") ? DEFAULT_FUNC_SPEC_MARKDOWN : DEFAULT_PRD_MARKDOWN;
+            const defaultMd = (s.docType === "기능명세서" || s.docType === "기능정의서") ? DEFAULT_FUNC_SPEC_MARKDOWN : DEFAULT_PRD_MARKDOWN;
             rawTextarea.value = s.markdownContent || defaultMd;
           }
           rawContainer.style.display = "block";
@@ -1690,9 +1690,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
   function updateSidebarDocSubmenu(currentDocType) {
     const activeDocType = currentDocType || state().document?.docType || "PRD";
+    const isFunc = (activeDocType === "기능명세서" || activeDocType === "기능정의서");
     $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
       const type = btn.dataset.docType;
-      const isActive = (type === "PRD" && activeDocType !== "기능정의서") || (type === "기능정의서" && activeDocType === "기능정의서");
+      const isActive = (type === "PRD" && !isFunc) || ((type === "기능명세서" || type === "기능정의서") && isFunc);
       btn.classList.toggle("is-active", isActive);
     });
   }
@@ -1703,21 +1704,22 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const curType = draft.document.docType || "PRD";
 
       // 1. 현재 문서를 prdDocument 또는 funcSpecDocument에 독립 보존
-      if (curType === "기능정의서") {
+      if (curType === "기능명세서" || curType === "기능정의서") {
         draft.funcSpecDocument = structuredClone(draft.document);
       } else {
         draft.prdDocument = structuredClone(draft.document);
       }
 
       // 2. 대상 문서 불러오기 또는 신규 초기화
-      if (targetDocType === "기능정의서") {
+      if (targetDocType === "기능명세서" || targetDocType === "기능정의서") {
         if (draft.funcSpecDocument && (draft.funcSpecDocument.markdownContent || draft.funcSpecDocument.renderedHtml)) {
           draft.document = structuredClone(draft.funcSpecDocument);
+          draft.document.docType = "기능명세서";
         } else {
           const projName = draft.project?.name || "링코 프로젝트";
           draft.document = {
-            docType: "기능정의서",
-            title: `${projName} 기능정의서`,
+            docType: "기능명세서",
+            title: `${projName} 기능명세서`,
             version: "v1.0",
             status: "초안 완성",
             confirmedNotes: [],
@@ -1729,6 +1731,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       } else {
         if (draft.prdDocument && (draft.prdDocument.markdownContent || draft.prdDocument.renderedHtml)) {
           draft.document = structuredClone(draft.prdDocument);
+          draft.document.docType = "PRD";
         } else {
           const projName = draft.project?.name || "링코 프로젝트";
           draft.document = {
@@ -1797,7 +1800,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (window.LingoAPI) {
           await window.LingoAPI.callChatStream({
             prompt: text,
-            systemPrompt: state().document.docType === "기능정의서"
+            systemPrompt: (state().document.docType === "기능명세서" || state().document.docType === "기능정의서")
               ? FUNC_SPEC_SYSTEM_PROMPT
               : "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항을 분석해서 명확히 답변해줘.",
             onToken: (token) => {
@@ -2224,7 +2227,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         draft.handoff.status = "전달 완료";
         draft.handoff.recipient = $("#recipient") ? $("#recipient").value.trim() : "";
         draft.handoff.message = $("#handoffMessage") ? $("#handoffMessage").value.trim() : "";
-        const task = draft.tasks.find((item) => item.name.includes("기능정의서"));
+        const task = draft.tasks.find((item) => item.name.includes("기능명세서") || item.name.includes("기능정의서"));
         if (task) {
           task.status = "전달 완료";
           task.updated = "방금 전";
