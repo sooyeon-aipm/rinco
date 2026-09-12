@@ -25,13 +25,13 @@
         if (r.endsWith('|')) r = r.slice(0, -1);
         return r.split('|').map(c => c.trim());
       };
-      
+
       const headerCols = extractCols(header);
       const bodyRows = body.trim().split("\n").map(extractCols);
-      
+
       const theadHtml = `<tr>${headerCols.map(col => `<th style="padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;">${col}</th>`).join("")}</tr>`;
       const tbodyHtml = bodyRows.map(rowCols => `<tr>${rowCols.map(col => `<td style="padding:10px 14px; border:1px solid #e1e8f5;">${col}</td>`).join("")}</tr>`).join("");
-      
+
       return `\n<div style="overflow-x:auto; margin:16px 0;">
         <table style="width:100%; border-collapse:collapse; font-size:13.5px; text-align:left; border:1px solid #e1e8f5;">
           <thead style="background:#f8fafe;">
@@ -102,7 +102,7 @@
     return processedLines.join("");
   }
 
-  window.selectChoiceOption = function(btn) {
+  window.selectChoiceOption = function (btn) {
     if (!btn) return;
     const parent = btn.closest("[data-choice-group]");
     if (parent) {
@@ -362,7 +362,7 @@
         draft.setupComplete = true;
         if (!isUuid(draft.project.id)) draft.project.id = crypto.randomUUID();
         draft.user = { name, access, role, responsibility };
-        
+
         const projName = draft.project.name || "신규 프로젝트";
         const projGoal = draft.project.goal || "서비스 요구사항 수립";
 
@@ -505,7 +505,7 @@
       navigate("document-draft");
     }
 
-    window.LingoClickRecommendation = function(type, text) {
+    window.LingoClickRecommendation = function (type, text) {
       if (type === "tasks") {
         navigate("tasks");
         return;
@@ -569,19 +569,19 @@
         const isScreenSpec = Array.isArray(data.screens);
         const requirements = isScreenSpec
           ? data.screens.map((screen, index) => ({
-              id: screen.id || `SCREEN-${String(index + 1).padStart(2, "0")}`,
-              title: screen.name || `화면 ${index + 1}`,
-              body: [screen.purpose, ...(screen.states || []), ...(screen.components || []).map(readableItem)].filter(Boolean).join(" · "),
-              confirmed: false
-            }))
+            id: screen.id || `SCREEN-${String(index + 1).padStart(2, "0")}`,
+            title: screen.name || `화면 ${index + 1}`,
+            body: [screen.purpose, ...(screen.states || []), ...(screen.components || []).map(readableItem)].filter(Boolean).join(" · "),
+            confirmed: false
+          }))
           : (data.requirements || []).map((item, index) => ({
-              id: item.id || `REQ-${String(index + 1).padStart(2, "0")}`,
-              title: item.title || `요구사항 ${index + 1}`,
-              body: item.description || item.body || [item.condition, item.behavior, item.expectedResult].filter(Boolean).join(" · "),
-              priority: item.priority || "필수 (Must)",
-              status: item.status || "프로젝트_확정",
-              confirmed: item.confirmed !== undefined ? Boolean(item.confirmed) : false
-            }));
+            id: item.id || `REQ-${String(index + 1).padStart(2, "0")}`,
+            title: item.title || `요구사항 ${index + 1}`,
+            body: item.description || item.body || [item.condition, item.behavior, item.expectedResult].filter(Boolean).join(" · "),
+            priority: item.priority || "필수 (Must)",
+            status: item.status || "프로젝트_확정",
+            confirmed: item.confirmed !== undefined ? Boolean(item.confirmed) : false
+          }));
 
         draft.document.docType = docType;
         draft.document.title = data.title || `${draft.project.name || "링코 프로젝트"} ${docType}`;
@@ -1122,18 +1122,18 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 ## 7. Behavior, State
 `;
 
-  const DEFAULT_FUNC_SPEC_MARKDOWN = `# 기능명세서 (Functional Specification)
+  const DEFAULT_FUNC_SPEC_MARKDOWN = `# 기능명세서 
 
 ## 0. 문서 기본정보
 
 | 항목 | 작성 내용 |
 | --- | --- |
 | 프로젝트명 | 미정 |
-| 문서명 | 기능명세서 (Functional Specification) |
+| 문서명 | 기능명세서 |
 | 작성자 | 링코 AI |
 | 작성일 | 미정 |
 | 버전 | v0.1 |
-| 문서 상태 | Draft |
+| 문서 상태 | 초안 |
 
 ### 버전 이력
 
@@ -1143,7 +1143,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 ## 1. 문서 목적
 
-### 1.1 Purpose
+### 1.1 문서 작성 목적
 
 * **대상 기능/시스템:** 아직 작성되지 않은 내용입니다.
 * **문서 목적:** 아직 작성되지 않은 내용입니다.
@@ -1151,16 +1151,16 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 ## 2. 범위 및 전제조건
 
-### 2.1 Scope
+### 2.1 기능 범위
 
 | 구분 | 내용 |
 | --- | --- |
-| 포함 범위 (In Scope) | 아직 작성되지 않은 내용입니다. |
-| 제외 범위 (Out of Scope) | 아직 작성되지 않은 내용입니다. |
+| 포함 범위 | 아직 작성되지 않은 내용입니다. |
+| 제외 범위 | 아직 작성되지 않은 내용입니다. |
 | 선행 조건 | 미정 |
-| 의존성 (Dependencies) | 미정 |
+| 의존성 | 미정 |
 
-### 2.2 Assumptions / Constraints
+### 2.2 가정사항 및 제약사항
 
 | 구분 | 내용 |
 | --- | --- |
@@ -1175,7 +1175,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 ## 4. 기능별 상세 명세
 
-### 4.1 대상 기능 미정
+### 4.1 대상 기능
 
 #### A. 기능 개요
 
@@ -1184,58 +1184,58 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 | 기능 ID | 미정 |
 | 기능명 | 아직 작성되지 않은 내용입니다. |
 | 기능 설명 | 아직 작성되지 않은 내용입니다. |
-| 사용자 / 권한 | 미정 |
+| 사용자 및 권한 | 미정 |
 | 우선순위 | 미정 |
-| Dependencies | 미정 |
-| 화면 ID / 디자인 | 미정 |
+| 의존 기능 및 시스템 | 미정 |
+| 화면 ID 및 디자인 | 미정 |
 
 #### B. 동작 규칙
 
 | 항목 | 내용 |
 | --- | --- |
-| Trigger | 아직 작성되지 않은 내용입니다. |
-| Pre-condition | 아직 작성되지 않은 내용입니다. |
-| Input | 아직 작성되지 않은 내용입니다. |
-| Process / 기본 동작 | 아직 작성되지 않은 내용입니다. |
-| Output / 결과 | 아직 작성되지 않은 내용입니다. |
-| 상태 변화 | 미정 |
-| 예외 / 오류 처리 | 미정 |
+| 실행 계기 (Trigger) | 아직 작성되지 않은 내용입니다. |
+| 실행 전 조건 (Pre-condition) | 아직 작성되지 않은 내용입니다. |
+| 입력 정보 (Input) | 아직 작성되지 않은 내용입니다. |
+| 기본 처리 과정 (Process) | 아직 작성되지 않은 내용입니다. |
+| 처리 결과 (Output) | 아직 작성되지 않은 내용입니다. |
+| 상태 변화 (State Transition) | 미정 |
+| 예외 / 오류 처리 (Exception / Error Handling) | 미정 |
 
-#### C. Acceptance Criteria / Acceptance Test
+#### C. 기능 완료 기준 및 검증
 
-| ID | Given | When | Then |
+| 검증 ID | 사전 조건 | 실행 행동 또는 이벤트 | 기대 결과 |
 | --- | --- | --- | --- |
 | 미정 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
 
-#### D. 사용자 영향 및 인터페이스
+#### D. 사용자 영향 및 화면 구성 
 
 | 항목 | 내용 |
 | --- | --- |
 | 사용자 영향 | 아직 작성되지 않은 내용입니다. |
-| Navigation | 아직 작성되지 않은 내용입니다. |
-| Interface | 아직 작성되지 않은 내용입니다. |
-| 알림 / 메시지 | 미정 |
+| 화면 진입 및 이동 경로| 아직 작성되지 않은 내용입니다. |
+| 화면 요소 및 상태 | 아직 작성되지 않은 내용입니다. |
+| 알림 및 안내 문구 | 미정 |
 
 ## 5. 품질 및 비기능 요구사항
 
 | 구분 | 요구사항 ID | 요구사항 | 검증 기준 |
 | --- | --- | --- | --- |
-| 사용성 (Usability) | NFR-U-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
-| 성능 (Performance) | NFR-P-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
-| 지원성 (Supportability) | NFR-SU-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
-| 보안 (Security) | NFR-SE-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
-| 인터페이스 (Interface) | NFR-I-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
-| 컴플라이언스 | NFR-C-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 사용성 | NFR-U-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 성능 | NFR-P-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 운영 및 유지보수 지원 | NFR-SU-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 보안 | NFR-SE-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 화면 및 시스템 연동 | NFR-I-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
+| 법률 및 규정 준수 | NFR-C-001 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. |
 
 ## 6. 공통 예외·정책
 
-| ID | 상황 | 처리 규칙 | 사용자 노출 |
+| 예외 ID | 발생 상황 | 처리 규칙 | 사용자 안내 |
 | --- | --- | --- | --- |
-| 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. | 미정 | 미정 |
+| 미정 | 아직 작성되지 않은 내용입니다. | 미정 | 미정 |
 
 ## 7. 참조 문서
 
-| 문서명 | 설명 | 위치 / 링크 |
+| 문서명 | 설명 | 위치 및 링크 |
 | --- | --- | --- |
 | 아직 작성되지 않은 내용입니다. | 아직 작성되지 않은 내용입니다. | 미정 |
 
@@ -1243,16 +1243,19 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 | 용어 | 정의 |
 | --- | --- |
-| FR | Functional Requirement. 기능 요구사항을 식별하기 위한 문서용 ID 접두어 |
-| NFR | Non-Functional Requirement. 비기능 요구사항을 식별하기 위한 문서용 ID 접두어 |
-| Acceptance Criteria | 기능의 완료 여부를 판단하기 위한 수용 기준 |
-| Dependency | 기능 구현 또는 실행에 필요한 선행 기능·시스템 등의 의존 관계 |
+| ID | 문서 안에서 기능, 화면, 요구사항 등을 구분하기 위한 식별자 |
+| FR | 기능 요구사항을 식별하기 위한 ID 접두어 |
+| NFR | 성능, 보안, 사용성 등 비기능 요구사항을 식별하기 위한 문서용 ID 접두어 |
+| 기능 완료 기준 | 기능이 요구사항을 충족했는지 판단하기 위한 조건 |
+| 의존 기능 및 시스템 | 기능 구현 또는 실행에 필요한 선행 기능과 관련 시스템 |
+| 실행 계기 | 기능 실행을 시작하게 하는 사용자 행동 또는 시스템 이벤트 |
+| 실행 전 조건 | 기능을 실행하기 전에 충족되어야 하는 상태와 조건 |
 
 ## 9. 직군별 검토 현황
 
 | 직군 | 검토 상태 | 확인 내용 |
 | --- | --- | --- |
-| PM | ⚪ 상태 미등록 | 명세 내용 입력 후 확인 항목 설정 |
+| 기획(PM) | ⚪ 상태 미등록 | 명세 내용 입력 후 확인 항목 설정 |
 | 디자인 | ⚪ 상태 미등록 | 명세 내용 입력 후 확인 항목 설정 |
 | 개발 | ⚪ 상태 미등록 | 명세 내용 입력 후 확인 항목 설정 |
 | QA | ⚪ 상태 미등록 | 명세 내용 입력 후 확인 항목 설정 |
@@ -1481,7 +1484,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     if (doc.markdownContent || doc.renderedHtml) {
       const isFuncSpec = doc.docType === "기능정의서";
       const defaultMd = isFuncSpec ? DEFAULT_FUNC_SPEC_MARKDOWN : DEFAULT_PRD_MARKDOWN;
-      const docLabel = isFuncSpec ? "기능명세서" : "18개 구획 Base PRD";
+      const docLabel = isFuncSpec ? "Base 기능명세서" : "18개 구획 Base PRD";
       const docColor = isFuncSpec ? "#2b6cb0" : "#6938ef";
       const docBg = isFuncSpec ? "#ebf4ff" : "#f2edff";
 
@@ -1668,7 +1671,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     if (refList) {
       const sources = s.project.sources || [];
       if (sources.length) {
-        refList.innerHTML = sources.map((src) => `<li class="help">📄 ${src.name} (${Math.ceil((src.size || 1024)/1024)}KB)</li>`).join("");
+        refList.innerHTML = sources.map((src) => `<li class="help">📄 ${src.name} (${Math.ceil((src.size || 1024) / 1024)}KB)</li>`).join("");
       } else {
         refList.innerHTML = `<li class="help">📄 ${s.project.name || '프로젝트'} 기본 설정 명세</li>`;
       }
@@ -1678,7 +1681,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
   function initDraft() {
     renderDocument();
     $("[data-review-start]")?.addEventListener("click", () => navigate("role-review"));
-    
+
     // AI 피드백 채팅창 엔터 전송 (Shift+Enter는 줄바꿈)
     const aiMsgInput = $("#aiMessage");
     aiMsgInput?.addEventListener("keydown", (e) => {
@@ -1710,8 +1713,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (window.LingoAPI) {
           await window.LingoAPI.callChatStream({
             prompt: text,
-            systemPrompt: state().document.docType === "기능정의서" 
-              ? FUNC_SPEC_SYSTEM_PROMPT 
+            systemPrompt: state().document.docType === "기능정의서"
+              ? FUNC_SPEC_SYSTEM_PROMPT
               : "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항을 분석해서 명확히 답변해줘.",
             onToken: (token) => {
               if (!fullText) aiChatElem.textContent = "";
@@ -2034,7 +2037,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
   function renderTasks() {
     const allTasks = state().tasks || [];
-    
+
     setText("#summaryTotal", String(allTasks.length));
     const pendingCount = allTasks.filter((t) => t.status === "확인 대기" || t.status === "진행 중").length;
     setText("#summaryPending", String(pendingCount));
