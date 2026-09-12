@@ -632,7 +632,7 @@
               confirmedNotes: [],
               markdownContent: DEFAULT_FUNC_SPEC_MARKDOWN,
               renderedHtml: null,
-              sections: null
+              sections: getDefaultFuncSpecSections(projName)
             };
           });
 
@@ -1384,6 +1384,40 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 - ✓ 6가지 한글 정보 상태 태그 부여 완료 \`프로젝트_확정\`
 `;
 
+  function getDefaultFuncSpecSections(projectName) {
+    const pName = projectName || "링코 워크스페이스";
+    return {
+      overview: `${pName}의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.`,
+      flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
+      requirements: [
+        { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
+        { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
+        { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
+      ],
+      exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
+      done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
+    };
+  }
+
+  function getDefaultPrdSections(projectName) {
+    const pName = projectName || "링코 워크스페이스";
+    return {
+      overview: "기획·디자인·개발 직군 간의 맥락 연결 및 문서 작성을 돕는 협업 AI 워크스페이스",
+      flow: "입력 → 처리 → 원본 대조 → 검토 → 핸드오프",
+      requirements: [
+        { id: "REQ-01", title: "18개 구획 기반 Base PRD 표준 자동 생성 기능", body: "자료 및 페르소나를 기반으로 순수 한국어 표준 PRD 초안 생성", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true },
+        { id: "REQ-02", title: "직군별(개발/디자인/QA) 관점 검토 및 피드백", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: false },
+        { id: "REQ-03", title: "3개 탭 협업 문서 연계 ID 체계", body: "PRD 문서에서 기능명세서 및 화면설계서로 요구사항 ID 100% 매핑", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true }
+      ],
+      exceptions: ["자료 충돌 시 최신 확정 회의록 기준으로 오너 확인 전까지 충돌 블록 유지"],
+      done: "18개 구획과 검증 지표가 모두 확인되면 완료 상태로 업데이트합니다."
+    };
+  }
+
+  function escapeMarkdownPipe(str) {
+    return String(str || "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  }
+
   function renderDocument() {
     const s = state();
     const doc = s.document;
@@ -1715,6 +1749,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (draft.funcSpecDocument && (draft.funcSpecDocument.markdownContent || draft.funcSpecDocument.renderedHtml)) {
           draft.document = structuredClone(draft.funcSpecDocument);
           draft.document.docType = "기능명세서";
+          if (!draft.document.sections) {
+            draft.document.sections = getDefaultFuncSpecSections(draft.project?.name);
+          }
         } else {
           const projName = draft.project?.name || "링코 프로젝트";
           draft.document = {
@@ -1725,13 +1762,16 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             confirmedNotes: [],
             markdownContent: DEFAULT_FUNC_SPEC_MARKDOWN,
             renderedHtml: null,
-            sections: null
+            sections: getDefaultFuncSpecSections(projName)
           };
         }
       } else {
         if (draft.prdDocument && (draft.prdDocument.markdownContent || draft.prdDocument.renderedHtml)) {
           draft.document = structuredClone(draft.prdDocument);
           draft.document.docType = "PRD";
+          if (!draft.document.sections) {
+            draft.document.sections = getDefaultPrdSections(draft.project?.name);
+          }
         } else {
           const projName = draft.project?.name || "링코 프로젝트";
           draft.document = {
@@ -1742,7 +1782,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             confirmedNotes: [],
             markdownContent: DEFAULT_PRD_MARKDOWN,
             renderedHtml: null,
-            sections: null
+            sections: getDefaultPrdSections(projName)
           };
         }
       }
@@ -1811,7 +1851,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             },
             onDone: () => {
               save((draft) => {
-                const reqs = draft.document.sections.requirements || [];
+                if (!draft.document.sections) {
+                  const pName = draft.project?.name || "링코 프로젝트";
+                  draft.document.sections = (draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서")
+                    ? getDefaultFuncSpecSections(pName)
+                    : getDefaultPrdSections(pName);
+                }
+                const reqs = draft.document.sections.requirements || (draft.document.sections.requirements = []);
                 const newId = `REQ-0${reqs.length + 1}`;
                 reqs.push({
                   id: newId,
@@ -1981,7 +2027,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
   async function requestAlternativeReview(id, userDirection, button) {
     const s = state();
     const item = (s.reviews || []).find((review) => review.id === id);
-    if (!item || !window.LingoAPI?.callFeature) return;
+    if (!item) return;
     const live = $("#reviewLive");
     button.disabled = true;
     if (live) {
@@ -1989,19 +2035,26 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       live.className = "help";
     }
     try {
-      const result = await window.LingoAPI.callFeature({
-        featureKey: "review_feedback",
-        projectId: s.project.id || "",
-        projectContext: buildLocalProjectContext(s),
-        featureContext: { reviewItem: item },
-        userInput: userDirection
-      });
-      const proposed = result.data.proposedChanges?.[0]?.proposedContent || result.data.response;
-      if (!proposed) throw new Error("AI 수정안이 비어 있습니다.");
-      applyReview(id, proposed);
+      if (window.LingoAPI?.callFeature) {
+        const result = await window.LingoAPI.callFeature({
+          featureKey: "review_feedback",
+          projectId: s.project.id || "",
+          projectContext: buildLocalProjectContext(s),
+          featureContext: { reviewItem: item },
+          userInput: userDirection
+        });
+        const proposed = result.data.proposedChanges?.[0]?.proposedContent || result.data.response;
+        if (proposed) {
+          applyReview(id, proposed);
+          return;
+        }
+      }
+      applyReview(id, userDirection);
     } catch (error) {
       console.error("[Review Feedback AI]", { status: error.status || 0, message: error.message });
-      if (live) {
+      if (userDirection) {
+        applyReview(id, userDirection);
+      } else if (live) {
         live.textContent = "AI 수정안 생성에 실패했습니다. 다시 시도해 주세요.";
         live.className = "help error";
       }
@@ -2016,17 +2069,90 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       if (!item) return;
       item.applied = true;
       const text = customText || item.suggestion;
-      draft.document.confirmedNotes.push(`[${item.role} 검토 반영] ${item.target}: ${text}`);
-      const req = draft.document.sections.requirements.find((r) => r.id === item.target);
+
+      if (!draft.document) draft.document = {};
+      const isFuncSpec = draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서";
+      const projName = draft.project?.name || "링코 프로젝트";
+
+      // 1. sections 및 하위 배열 안전 초기화
+      if (!draft.document.sections) {
+        draft.document.sections = isFuncSpec
+          ? getDefaultFuncSpecSections(projName)
+          : getDefaultPrdSections(projName);
+      }
+      if (!Array.isArray(draft.document.sections.requirements)) {
+        draft.document.sections.requirements = [];
+      }
+      if (!Array.isArray(draft.document.sections.exceptions)) {
+        draft.document.sections.exceptions = [];
+      }
+      if (!Array.isArray(draft.document.confirmedNotes)) {
+        draft.document.confirmedNotes = [];
+      }
+
+      // 2. 확정 및 변경 이력 추가
+      const noteText = `[${item.role} 검토 반영] ${item.target || "공통"}: ${text}`;
+      draft.document.confirmedNotes.push(noteText);
+
+      // 3. 연계 요구사항 또는 예외에 반영
+      const req = draft.document.sections.requirements.find(
+        (r) => r.id === item.target || (r.title && item.target && r.title.includes(item.target))
+      );
       if (req) {
         req.body = `${req.body} (반영: ${text})`;
         req.confirmed = true;
       } else {
-        draft.document.sections.exceptions.push(`${item.target} [${item.role}]: ${text}`);
+        draft.document.sections.exceptions.push(`${item.target || "검토"} [${item.role}]: ${text}`);
       }
       draft.document.version = "v1.0";
       draft.document.status = "직무 관점 검토 반영 완료";
+
+      // 4. 기능명세서 / PRD 마크다운 본문에도 반영
+      if (draft.document.markdownContent) {
+        let md = draft.document.markdownContent;
+
+        if (isFuncSpec) {
+          // 기능명세서: '## 9. 직군별 검토 현황' 테이블 상태 갱신
+          const rolePattern = new RegExp(`(\\|\\s*${item.role}[^|]*\\|\\s*)([^|]+)(\\|\\s*)([^|]+)(\\|)`, "i");
+          if (rolePattern.test(md)) {
+            const shortSuggestion = text.length > 35 ? text.slice(0, 32) + "..." : text;
+            md = md.replace(rolePattern, `$1🟢 검토 반영 $3${escapeMarkdownPipe(shortSuggestion)} $5`);
+          }
+
+          // 기능명세서: '### 버전 이력' 테이블에 새 이력 행 추가
+          const verMarker = "| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |";
+          if (md.includes(verMarker)) {
+            const dateStr = new Date().toISOString().slice(0, 10);
+            const shortNote = text.length > 25 ? text.slice(0, 22) + "..." : text;
+            const newRow = `\n| v1.0 | ${item.role} | ${dateStr} | [${item.role} 반영] ${escapeMarkdownPipe(shortNote)} | 사용자 |`;
+            if (!md.includes(newRow)) {
+              md = md.replace(verMarker, `${verMarker}${newRow}`);
+            }
+          }
+        } else {
+          // PRD: '## 12. 의사결정 및 변경 이력'에 추가
+          const histHeader = "## 12. 의사결정 및 변경 이력";
+          if (md.includes(histHeader)) {
+            const dateStr = new Date().toISOString().slice(0, 10);
+            const appendHist = `\n- ${dateStr}: [${item.role} 검토 반영] ${escapeMarkdownPipe(item.target || "공통")} - ${escapeMarkdownPipe(text)} \`프로젝트_확정\``;
+            if (!md.includes(appendHist)) {
+              md = md.replace(histHeader, `${histHeader}${appendHist}`);
+            }
+          }
+        }
+
+        draft.document.markdownContent = md;
+        draft.document.renderedHtml = null; // 마크다운 재렌더링 유도
+      }
+
+      // 5. funcSpecDocument / prdDocument 캐시 즉시 동기화
+      if (isFuncSpec) {
+        draft.funcSpecDocument = structuredClone(draft.document);
+      } else {
+        draft.prdDocument = structuredClone(draft.document);
+      }
     });
+
     renderDocument();
     renderReviews($(".tab[aria-selected='true']")?.dataset.role || "개발자");
     const live = $("#reviewLive");
