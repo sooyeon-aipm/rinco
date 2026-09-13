@@ -1753,6 +1753,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const iconUndo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>`;
       const iconRedo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
       const iconChevron = `<svg class="chevron-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; transition:transform 0.2s ease;"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+      const iconChevronRight = `<svg class="chevron-right-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
 
       // 실행 취소(Undo) / 다시 실행(Redo) 히스토리 관리
       let historyStack = [];
@@ -1782,9 +1783,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         return `FR-${String(maxNum + 1).padStart(3, "0")}`;
       }
 
-      // 3장 표 열 인덱스 매핑 계산
+      // 3장 표 열 인덱스 매핑 계산 (우측 액션 컬럼 제외 순수 데이터 열 매핑)
       function getColMap() {
-        const headers = Array.from(table.querySelectorAll("thead tr th, thead tr td, tbody tr:first-child td"));
+        const headers = Array.from(table.querySelectorAll("thead tr th:not(.th-action-view), thead tr td:not(.th-action-view), tbody tr:first-child td:not(.cell-action-view)"));
         const map = { id: 0, name: 3, desc: 4, priority: 5, deps: 6, screen: 7 };
         headers.forEach((h, idx) => {
           const txt = h.innerText.trim();
@@ -1804,17 +1805,56 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         const rows = Array.from(tbody.querySelectorAll("tr"));
         const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
 
-        // 1) 3장 행 및 셀에 속성 부여
+        // 3장 표 헤더 우측 끝 액션 컬럼 보장
+        const theadRow = table.querySelector("thead tr");
+        if (theadRow) {
+          let thAction = theadRow.querySelector(".th-action-view");
+          if (!thAction) {
+            thAction = document.createElement("th");
+            thAction.className = "th-action-view";
+            thAction.setAttribute("contenteditable", "false");
+            thAction.style.cssText = "width:44px; min-width:44px; max-width:44px; text-align:center; padding:10px 0; background:#f8fafe; position:sticky; right:0; z-index:3; border:1px solid #e1e8f5; box-shadow:-2px 0 4px rgba(0,0,0,0.03); user-select:none;";
+            theadRow.appendChild(thAction);
+          }
+        }
+
+        // 1) 3장 행 및 셀에 속성 부여 + 우측 액션 컬럼(› 버튼) 보장
         rows.forEach((r, idx) => {
           const seq = String(idx + 1);
           r.setAttribute("data-feature-idx", seq);
-          const cells = Array.from(r.querySelectorAll("td"));
-          if (cells[colMap.id]) cells[colMap.id].setAttribute("data-field", "id");
-          if (cells[colMap.name]) cells[colMap.name].setAttribute("data-field", "name");
-          if (cells[colMap.desc]) cells[colMap.desc].setAttribute("data-field", "desc");
-          if (cells[colMap.priority]) cells[colMap.priority].setAttribute("data-field", "priority");
-          if (cells[colMap.deps]) cells[colMap.deps].setAttribute("data-field", "deps");
-          if (cells[colMap.screen]) cells[colMap.screen].setAttribute("data-field", "screen");
+
+          // 데이터 셀(액션 셀 제외)
+          const dataCells = Array.from(r.querySelectorAll("td:not(.cell-action-view)"));
+          if (dataCells[colMap.id]) dataCells[colMap.id].setAttribute("data-field", "id");
+          if (dataCells[colMap.name]) dataCells[colMap.name].setAttribute("data-field", "name");
+          if (dataCells[colMap.desc]) dataCells[colMap.desc].setAttribute("data-field", "desc");
+          if (dataCells[colMap.priority]) dataCells[colMap.priority].setAttribute("data-field", "priority");
+          if (dataCells[colMap.deps]) dataCells[colMap.deps].setAttribute("data-field", "deps");
+          if (dataCells[colMap.screen]) dataCells[colMap.screen].setAttribute("data-field", "screen");
+
+          // 우측 끝 상세 이동 전용 액션 셀 보장
+          let tdAction = r.querySelector(".cell-action-view");
+          if (!tdAction) {
+            tdAction = document.createElement("td");
+            tdAction.className = "cell-action-view";
+            tdAction.setAttribute("contenteditable", "false");
+            tdAction.style.cssText = "width:44px; min-width:44px; max-width:44px; text-align:center; padding:4px 0; background:#ffffff; position:sticky; right:0; z-index:2; border:1px solid #e1e8f5; box-shadow:-2px 0 4px rgba(0,0,0,0.03); user-select:none;";
+            r.appendChild(tdAction);
+          }
+
+          tdAction.innerHTML = `
+            <button type="button" class="btn-view-spec" data-feature-idx="${seq}" title="상세 명세 보기" aria-label="상세 명세 보기" style="cursor:pointer; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; border-radius:6px; color:#64748b; transition:all 0.15s ease; outline:none;">
+              ${iconChevronRight}
+            </button>
+          `;
+
+          const btn = tdAction.querySelector(".btn-view-spec");
+          if (btn) {
+            btn.onmouseenter = () => { btn.style.background = "#eff6ff"; btn.style.color = "#2563eb"; };
+            btn.onmouseleave = () => { btn.style.background = "transparent"; btn.style.color = "#64748b"; };
+            btn.onfocus = () => { btn.style.boxShadow = "0 0 0 2px #3b82f6"; };
+            btn.onblur = () => { btn.style.boxShadow = "none"; };
+          }
         });
 
         // 2) 4장 블록 및 A. 기능 개요 표 셀에 속성 부여
@@ -1861,7 +1901,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         const rows = Array.from(tbody.querySelectorAll("tr"));
         return rows.map((r, idx) => {
           const seqIdx = idx + 1;
-          const cells = Array.from(r.querySelectorAll("td"));
+          const cells = Array.from(r.querySelectorAll("td:not(.cell-action-view)"));
           const id = cells[colMap.id]?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
           const name = cells[colMap.name]?.innerText.trim() || "내용을 입력해주세요";
           const desc = cells[colMap.desc]?.innerText.trim() || "내용을 입력해주세요";
@@ -2132,6 +2172,16 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         syncTableChanges();
       }
 
+      // 테이블 래퍼 및 테이블의 가로 스크롤 & sticky 렌더링 최적화
+      if (tableWrapper) {
+        tableWrapper.style.overflowX = "auto";
+        tableWrapper.style.position = "relative";
+      }
+      if (table) {
+        table.style.borderCollapse = "separate";
+        table.style.borderSpacing = "0";
+      }
+
       // 3장 테이블 이벤트 위임 (어떤 방식으로 행/셀이 추가되거나 수정되어도 100% 실시간 감지)
       function setupSec3Delegation() {
         if (table.dataset.syncDelegated) return;
@@ -2140,6 +2190,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         const handleTableInput = (e) => {
           const cell = e.target.closest("td");
           if (!cell || !tbody.contains(cell)) return;
+          if (cell.classList.contains("cell-action-view")) return; // 상세 이동 액션 셀은 데이터 입력 제외
           const tr = cell.closest("tr");
           if (!tr) return;
 
@@ -2149,7 +2200,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const seqIdx = rowIdx + 1;
 
           const colMap = getColMap();
-          const cellIdx = Array.from(tr.children).indexOf(cell);
+          const dataCells = Array.from(tr.querySelectorAll("td:not(.cell-action-view)"));
+          const cellIdx = dataCells.indexOf(cell);
 
           let fieldKey = cell.getAttribute("data-field");
           if (!fieldKey) {
@@ -2255,45 +2307,44 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         setupSec4Delegation();
       }
 
-      // 3장 클릭 시 4장 스크롤 이동 바인딩
+      // 3장 이벤트 바인딩: 행 전체 및 일반 셀 클릭 상세 이동 금지!
+      // 오직 우측 끝 › 전용 버튼(btn-view-spec) 클릭 시에만 4장 상세 명세로 이동
       function bindSec3Events() {
-        const colMap = getColMap();
         tbody.querySelectorAll("tr").forEach((row) => {
-          const cells = Array.from(row.querySelectorAll("td"));
-          const fidCell = cells[colMap.id];
-          const nameCell = cells[colMap.name];
+          const btnView = row.querySelector(".btn-view-spec");
+          if (!btnView || btnView.dataset.linkBound) return;
+          btnView.dataset.linkBound = "true";
 
-          [fidCell, nameCell].forEach((clickTarget) => {
-            if (!clickTarget || clickTarget.dataset.linkBound) return;
-            clickTarget.dataset.linkBound = "true";
-            clickTarget.style.cursor = "pointer";
-            clickTarget.title = "클릭하여 4장 상세 명세 위치로 바로 이동";
-            clickTarget.addEventListener("click", () => {
-              const rows = Array.from(tbody.querySelectorAll("tr"));
-              const rIdx = rows.indexOf(row);
-              if (rIdx === -1) return;
-              const seqIdx = rIdx + 1;
-              const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
-              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || blocks[rIdx];
-              if (targetBlk) {
-                const body = targetBlk.querySelector(".func-spec-body");
-                const arrow = targetBlk.querySelector(".chevron-svg");
-                const badge = targetBlk.querySelector(".func-spec-toggle-badge");
-                if (body && body.style.display === "none") {
-                  body.style.display = "block";
-                  if (arrow) arrow.style.transform = "rotate(0deg)";
-                  if (badge) badge.textContent = "접기";
-                }
-                targetBlk.scrollIntoView({ behavior: "smooth", block: "start" });
-                const origBg = targetBlk.style.background;
-                targetBlk.style.background = "#eff6ff";
-                targetBlk.style.boxShadow = "0 0 0 2px #3b82f6";
-                setTimeout(() => {
-                  targetBlk.style.background = origBg || "#ffffff";
-                  targetBlk.style.boxShadow = "0 1px 3px rgba(0,0,0,0.02)";
-                }, 1400);
+          btnView.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const rows = Array.from(tbody.querySelectorAll("tr"));
+            const rIdx = rows.indexOf(row);
+            if (rIdx === -1) return;
+            const seqIdx = rIdx + 1;
+
+            const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
+            const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || blocks[rIdx];
+
+            if (targetBlk) {
+              const body = targetBlk.querySelector(".func-spec-body");
+              const arrow = targetBlk.querySelector(".chevron-svg");
+              const badge = targetBlk.querySelector(".func-spec-toggle-badge");
+              if (body && body.style.display === "none") {
+                body.style.display = "block";
+                if (arrow) arrow.style.transform = "rotate(0deg)";
+                if (badge) badge.textContent = "접기";
               }
-            });
+              targetBlk.scrollIntoView({ behavior: "smooth", block: "start" });
+              const origBg = targetBlk.style.background;
+              targetBlk.style.background = "#eff6ff";
+              targetBlk.style.boxShadow = "0 0 0 2px #3b82f6";
+              setTimeout(() => {
+                targetBlk.style.background = origBg || "#ffffff";
+                targetBlk.style.boxShadow = "0 1px 3px rgba(0,0,0,0.02)";
+              }, 1400);
+            }
           });
         });
 
@@ -2383,13 +2434,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             draft.document.renderedHtml = editor.innerHTML;
 
             const theadThs = Array.from(table.querySelectorAll("thead tr th, thead tr td"));
-            const headers = theadThs.map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
+            const headers = theadThs.map((c) => c.classList.contains("th-action-view") ? " " : c.innerText.trim().replace(/\|/g, "\\|"));
             if (headers.length) {
               const mdRows = [];
               mdRows.push("| " + headers.join(" | ") + " |");
               mdRows.push("| " + headers.map(() => "---").join(" | ") + " |");
               table.querySelectorAll("tbody tr").forEach((tr) => {
-                const cells = Array.from(tr.querySelectorAll("td")).map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
+                const cells = Array.from(tr.querySelectorAll("td")).map((c) => c.classList.contains("cell-action-view") ? "›" : c.innerText.trim().replace(/\|/g, "\\|"));
                 mdRows.push("| " + cells.join(" | ") + " |");
               });
               const newTableMd = mdRows.join("\n");
@@ -2413,7 +2464,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         e.stopPropagation();
         pushHistory();
 
-        const colCount = thead ? thead.querySelectorAll("th, td").length : (table.querySelector("tr")?.children.length || 9);
+        const dataThs = thead ? thead.querySelectorAll("th:not(.th-action-view), td:not(.th-action-view)") : [];
+        const colCount = dataThs.length || 9;
         const newId = getNextFeatureId();
         const existingRows = tbody.querySelectorAll("tr");
         const nextSeq = existingRows.length + 1;
@@ -2453,10 +2505,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         syncSec9Dropdown();
 
         const colMap = getColMap();
-        if (newTr.children[colMap.name]) {
-          newTr.children[colMap.name].focus();
-        } else if (newTr.children[1]) {
-          newTr.children[1].focus();
+        const dataCells = newTr.querySelectorAll("td:not(.cell-action-view)");
+        if (dataCells[colMap.name]) {
+          dataCells[colMap.name].focus();
+        } else if (dataCells[1]) {
+          dataCells[1].focus();
         }
 
         syncTableChanges();
