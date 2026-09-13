@@ -3341,27 +3341,47 @@ ${currentPathStr}
               const fileName = file.name || "참조_문서";
               fileInput.value = "";
 
-              const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
-              const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 3;
-
-              const cells = [];
-              for (let i = 0; i < colCount; i++) {
-                if (i === 0) cells.push(fileName);
-                else if (i === colCount - 1) cells.push("첨부 파일");
-                else cells.push("내용을 입력해주세요");
+              const existingRows = Array.from(tbody.querySelectorAll("tr"));
+              let dummyTr = null;
+              if (existingRows.length === 1) {
+                const tds = existingRows[0].querySelectorAll("td");
+                const firstCellText = tds[0]?.textContent.trim();
+                if (!firstCellText || firstCellText === "내용을 입력해주세요") {
+                  dummyTr = existingRows[0];
+                }
               }
 
-              const newTr = document.createElement("tr");
-              cells.forEach((text) => {
-                const td = document.createElement("td");
-                td.style.cssText = "padding:8px 12px; border:1px solid #e1e8f5;";
-                td.setAttribute("contenteditable", "true");
-                td.style.cursor = "text";
-                td.textContent = text;
-                newTr.appendChild(td);
-              });
-              tbody.appendChild(newTr);
-              newTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              if (dummyTr) {
+                const tds = dummyTr.querySelectorAll("td");
+                if (tds[0]) tds[0].textContent = fileName;
+                if (tds[1] && (!tds[1].textContent.trim() || tds[1].textContent.trim() === "내용을 입력해주세요")) {
+                  tds[1].textContent = "내용을 입력해주세요";
+                }
+                if (tds[tds.length - 1]) tds[tds.length - 1].textContent = "첨부 파일";
+                dummyTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              } else {
+                const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
+                const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 3;
+
+                const cells = [];
+                for (let i = 0; i < colCount; i++) {
+                  if (i === 0) cells.push(fileName);
+                  else if (i === colCount - 1) cells.push("첨부 파일");
+                  else cells.push("내용을 입력해주세요");
+                }
+
+                const newTr = document.createElement("tr");
+                cells.forEach((text) => {
+                  const td = document.createElement("td");
+                  td.style.cssText = "padding:8px 12px; border:1px solid #e1e8f5;";
+                  td.setAttribute("contenteditable", "true");
+                  td.style.cursor = "text";
+                  td.textContent = text;
+                  newTr.appendChild(td);
+                });
+                tbody.appendChild(newTr);
+                newTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
             };
 
             fileInput.removeEventListener("change", handleFileSelect);
