@@ -1798,14 +1798,16 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         return map;
       }
 
-      // 3장 표에서 모든 기능 데이터 목록 추출 및 인덱스/필드 매핑 부여
-      function getFeatureList() {
+      // 3장 표 행과 4장 상세 블록의 순번(index) 및 필드 식별자(data-field) 상시 1:1 보장 헬퍼
+      function ensureIndicesAndFields() {
         const colMap = getColMap();
         const rows = Array.from(tbody.querySelectorAll("tr"));
-        return rows.map((r, idx) => {
-          const seqIdx = idx + 1;
-          r.setAttribute("data-feature-idx", String(seqIdx));
+        const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
 
+        // 1) 3장 행 및 셀에 속성 부여
+        rows.forEach((r, idx) => {
+          const seq = String(idx + 1);
+          r.setAttribute("data-feature-idx", seq);
           const cells = Array.from(r.querySelectorAll("td"));
           if (cells[colMap.id]) cells[colMap.id].setAttribute("data-field", "id");
           if (cells[colMap.name]) cells[colMap.name].setAttribute("data-field", "name");
@@ -1813,7 +1815,53 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           if (cells[colMap.priority]) cells[colMap.priority].setAttribute("data-field", "priority");
           if (cells[colMap.deps]) cells[colMap.deps].setAttribute("data-field", "deps");
           if (cells[colMap.screen]) cells[colMap.screen].setAttribute("data-field", "screen");
+        });
 
+        // 2) 4장 블록 및 A. 기능 개요 표 셀에 속성 부여
+        blocks.forEach((blk, idx) => {
+          const seq = String(idx + 1);
+          blk.setAttribute("data-feature-idx", seq);
+
+          const overviewRows = blk.querySelectorAll(".table-spec-overview tr");
+          overviewRows.forEach((tr) => {
+            const labelTd = tr.querySelector("td:first-child");
+            const valTd = tr.querySelector("td:last-child");
+            if (!labelTd || !valTd || labelTd === valTd) return;
+            valTd.setAttribute("contenteditable", "true");
+            valTd.style.cursor = "text";
+
+            const lbl = labelTd.innerText.trim();
+            if (lbl.includes("기능 ID") || lbl === "ID") {
+              valTd.setAttribute("data-field", "id");
+              valTd.classList.add("cell-fid");
+            } else if (lbl.includes("기능명")) {
+              valTd.setAttribute("data-field", "name");
+              valTd.classList.add("cell-fname");
+            } else if (lbl.includes("기능 설명") || lbl === "설명") {
+              valTd.setAttribute("data-field", "desc");
+              valTd.classList.add("cell-fdesc");
+            } else if (lbl.includes("우선순위")) {
+              valTd.setAttribute("data-field", "priority");
+              valTd.classList.add("cell-fpriority");
+            } else if (lbl.includes("의존")) {
+              valTd.setAttribute("data-field", "deps");
+              valTd.classList.add("cell-fdeps");
+            } else if (lbl.includes("화면")) {
+              valTd.setAttribute("data-field", "screen");
+              valTd.classList.add("cell-fscreen");
+            }
+          });
+        });
+      }
+
+      // 3장 표에서 모든 기능 데이터 목록 추출
+      function getFeatureList() {
+        ensureIndicesAndFields();
+        const colMap = getColMap();
+        const rows = Array.from(tbody.querySelectorAll("tr"));
+        return rows.map((r, idx) => {
+          const seqIdx = idx + 1;
+          const cells = Array.from(r.querySelectorAll("td"));
           const id = cells[colMap.id]?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
           const name = cells[colMap.name]?.innerText.trim() || "내용을 입력해주세요";
           const desc = cells[colMap.desc]?.innerText.trim() || "내용을 입력해주세요";
@@ -1959,31 +2007,31 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (!existingBlocks.length) {
           sec4Container.innerHTML = features.map((f, i) => createSec4BlockHtml(f, i + 1)).join("");
         } else {
-          // 행 개수와 블록 개수 일치 보정
           features.forEach((feat, idx) => {
             const seqIdx = idx + 1;
-            let blk = sec4Container.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
+            let blk = sec4Container.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || existingBlocks[idx];
             if (!blk) {
               const temp = document.createElement("div");
               temp.innerHTML = createSec4BlockHtml(feat, seqIdx);
               sec4Container.appendChild(temp.firstElementChild);
             } else {
+              blk.setAttribute("data-feature-idx", String(seqIdx));
               blk.setAttribute("data-feature-id", feat.id);
               const titleElem = blk.querySelector(".func-spec-title");
               if (titleElem) {
                 titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(feat.id)}</span> · <span class="func-name-text">${escapeHTML(feat.name)}</span>`;
               }
-              const idCell = blk.querySelector(".cell-fid");
+              const idCell = blk.querySelector(".cell-fid") || blk.querySelector('[data-field="id"]');
               if (idCell && idCell.innerText.trim() !== feat.id) idCell.textContent = feat.id;
-              const nameCell = blk.querySelector(".cell-fname");
+              const nameCell = blk.querySelector(".cell-fname") || blk.querySelector('[data-field="name"]');
               if (nameCell && nameCell.innerText.trim() !== feat.name) nameCell.textContent = feat.name;
-              const descCell = blk.querySelector(".cell-fdesc");
+              const descCell = blk.querySelector(".cell-fdesc") || blk.querySelector('[data-field="desc"]');
               if (descCell && descCell.innerText.trim() !== feat.desc) descCell.textContent = feat.desc;
-              const prioCell = blk.querySelector(".cell-fpriority");
+              const prioCell = blk.querySelector(".cell-fpriority") || blk.querySelector('[data-field="priority"]');
               if (prioCell && prioCell.innerText.trim() !== feat.priority) prioCell.textContent = feat.priority;
-              const depsCell = blk.querySelector(".cell-fdeps");
+              const depsCell = blk.querySelector(".cell-fdeps") || blk.querySelector('[data-field="deps"]');
               if (depsCell && depsCell.innerText.trim() !== feat.deps) depsCell.textContent = feat.deps;
-              const screenCell = blk.querySelector(".cell-fscreen");
+              const screenCell = blk.querySelector(".cell-fscreen") || blk.querySelector('[data-field="screen"]');
               if (screenCell && screenCell.innerText.trim() !== feat.screen) screenCell.textContent = feat.screen;
             }
           });
@@ -1997,27 +2045,75 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           });
         }
 
+        ensureIndicesAndFields();
         bindSec4Events();
         syncSec9Dropdown();
       }
 
-      // 3 ↔ 4 양방향 단일 필드 실시간 동기화 함수
+      // 3 ↔ 4 양방향 단일 필드 실시간 동기화 함수 (어느 쪽에서 수정해도 상대방과 헤더에 즉시 반영)
       let isSyncing = false;
       function syncFieldBetween3And4(source, seqIdx, fieldKey, newVal) {
         if (isSyncing) return;
         isSyncing = true;
         try {
-          const row3 = tbody.querySelector(`tr[data-feature-idx="${seqIdx}"]`);
-          const blk4 = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
+          const colMap = getColMap();
+          const rows = Array.from(tbody.querySelectorAll("tr"));
+          const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
+          const idx = parseInt(seqIdx, 10) - 1;
+
+          // 인덱스 속성 또는 배열 순서(fallback)로 1:1 매칭
+          const row3 = tbody.querySelector(`tr[data-feature-idx="${seqIdx}"]`) || rows[idx];
+          const blk4 = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || blocks[idx];
 
           if (source === "3" && blk4) {
-            const target4Cell = blk4.querySelector(`[data-field="${fieldKey}"]`);
-            if (target4Cell && target4Cell.innerText.trim() !== newVal) {
+            // 3번(표) 수정 -> 4번(상세 개요 표) 셀에 실시간 반영
+            let target4Cell = blk4.querySelector(`[data-field="${fieldKey}"]`);
+            if (!target4Cell) {
+              const overviewRows = blk4.querySelectorAll(".table-spec-overview tr");
+              overviewRows.forEach((tr) => {
+                const lbl = tr.querySelector("td:first-child")?.innerText.trim() || "";
+                if ((fieldKey === "id" && (lbl.includes("기능 ID") || lbl === "ID")) ||
+                    (fieldKey === "name" && lbl.includes("기능명")) ||
+                    (fieldKey === "desc" && (lbl.includes("설명") || lbl.includes("기능 설명"))) ||
+                    (fieldKey === "priority" && lbl.includes("우선순위")) ||
+                    (fieldKey === "deps" && lbl.includes("의존")) ||
+                    (fieldKey === "screen" && lbl.includes("화면"))) {
+                  target4Cell = tr.querySelector("td:last-child");
+                }
+              });
+            }
+            if (target4Cell && target4Cell !== document.activeElement && target4Cell.innerText.trim() !== newVal) {
               target4Cell.textContent = newVal;
             }
-            if (fieldKey === "id" || fieldKey === "name") {
-              const curId = row3?.querySelector(`[data-field="id"]`)?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
-              const curName = row3?.querySelector(`[data-field="name"]`)?.innerText.trim() || "내용을 입력해주세요";
+
+            // 기능 ID나 기능명 변경 시 4장 헤더 타이틀, 배지 및 9장 드롭다운 즉시 반영
+            const curId = (fieldKey === "id" ? newVal : (row3?.querySelector(`[data-field="id"]`)?.innerText.trim() || (colMap.id !== undefined ? row3?.children[colMap.id]?.innerText.trim() : "") || `FR-${String(seqIdx).padStart(3, "0")}`));
+            const curName = (fieldKey === "name" ? newVal : (row3?.querySelector(`[data-field="name"]`)?.innerText.trim() || (colMap.name !== undefined ? row3?.children[colMap.name]?.innerText.trim() : "") || "내용을 입력해주세요"));
+            const titleElem = blk4.querySelector(".func-spec-title");
+            if (titleElem) {
+              titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(curId)}</span> · <span class="func-name-text">${escapeHTML(curName)}</span>`;
+            }
+            blk4.setAttribute("data-feature-id", curId);
+            const badge = blk4.querySelector(".badge-feature-id");
+            if (badge) badge.textContent = curId;
+            const revBtn = blk4.querySelector(".btn-go-role-review");
+            if (revBtn) revBtn.setAttribute("data-feature-id", curId);
+            syncSec9Dropdown();
+
+          } else if (source === "4" && row3) {
+            // 4번(상세 개요 표) 수정 -> 3번(표) 셀에 실시간 역반영
+            let target3Cell = row3.querySelector(`[data-field="${fieldKey}"]`);
+            if (!target3Cell && colMap[fieldKey] !== undefined) {
+              target3Cell = row3.children[colMap[fieldKey]];
+            }
+            if (target3Cell && target3Cell !== document.activeElement && target3Cell.innerText.trim() !== newVal) {
+              target3Cell.textContent = newVal;
+            }
+
+            // 4장의 헤더 제목(4.x FR-xxx · 기능명) 및 배지도 실시간 동기화
+            const curId = (fieldKey === "id" ? newVal : ((blk4?.querySelector(`[data-field="id"]`)?.innerText.trim()) || (row3?.querySelector(`[data-field="id"]`)?.innerText.trim()) || `FR-${String(seqIdx).padStart(3, "0")}`));
+            const curName = (fieldKey === "name" ? newVal : ((blk4?.querySelector(`[data-field="name"]`)?.innerText.trim()) || (row3?.querySelector(`[data-field="name"]`)?.innerText.trim()) || "내용을 입력해주세요"));
+            if (blk4) {
               const titleElem = blk4.querySelector(".func-spec-title");
               if (titleElem) {
                 titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(curId)}</span> · <span class="func-name-text">${escapeHTML(curName)}</span>`;
@@ -2027,27 +2123,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               if (badge) badge.textContent = curId;
               const revBtn = blk4.querySelector(".btn-go-role-review");
               if (revBtn) revBtn.setAttribute("data-feature-id", curId);
-              syncSec9Dropdown();
             }
-          } else if (source === "4" && row3) {
-            const target3Cell = row3.querySelector(`[data-field="${fieldKey}"]`);
-            if (target3Cell && target3Cell.innerText.trim() !== newVal) {
-              target3Cell.textContent = newVal;
-            }
-            if (fieldKey === "id" || fieldKey === "name") {
-              const curId = blk4?.querySelector(`[data-field="id"]`)?.innerText.trim() || row3.querySelector(`[data-field="id"]`)?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
-              const curName = blk4?.querySelector(`[data-field="name"]`)?.innerText.trim() || row3.querySelector(`[data-field="name"]`)?.innerText.trim() || "내용을 입력해주세요";
-              const titleElem = blk4?.querySelector(".func-spec-title");
-              if (titleElem) {
-                titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(curId)}</span> · <span class="func-name-text">${escapeHTML(curName)}</span>`;
-              }
-              if (blk4) blk4.setAttribute("data-feature-id", curId);
-              const badge = blk4?.querySelector(".badge-feature-id");
-              if (badge) badge.textContent = curId;
-              const revBtn = blk4?.querySelector(".btn-go-role-review");
-              if (revBtn) revBtn.setAttribute("data-feature-id", curId);
-              syncSec9Dropdown();
-            }
+            syncSec9Dropdown();
           }
         } finally {
           isSyncing = false;
@@ -2055,7 +2132,82 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         syncTableChanges();
       }
 
-      // 4장 아코디언 및 버튼, 4장 -> 3장 실시간 동기화 이벤트 바인딩
+      // 3장 테이블 이벤트 위임 (어떤 방식으로 행/셀이 추가되거나 수정되어도 100% 실시간 감지)
+      function setupSec3Delegation() {
+        if (table.dataset.syncDelegated) return;
+        table.dataset.syncDelegated = "true";
+
+        const handleTableInput = (e) => {
+          const cell = e.target.closest("td");
+          if (!cell || !tbody.contains(cell)) return;
+          const tr = cell.closest("tr");
+          if (!tr) return;
+
+          const rows = Array.from(tbody.querySelectorAll("tr"));
+          const rowIdx = rows.indexOf(tr);
+          if (rowIdx === -1) return;
+          const seqIdx = rowIdx + 1;
+
+          const colMap = getColMap();
+          const cellIdx = Array.from(tr.children).indexOf(cell);
+
+          let fieldKey = cell.getAttribute("data-field");
+          if (!fieldKey) {
+            Object.keys(colMap).forEach((k) => {
+              if (colMap[k] === cellIdx) fieldKey = k;
+            });
+          }
+          if (fieldKey) {
+            syncFieldBetween3And4("3", seqIdx, fieldKey, cell.innerText.trim());
+          }
+        };
+
+        table.addEventListener("input", handleTableInput);
+        table.addEventListener("keyup", handleTableInput);
+        table.addEventListener("blur", handleTableInput);
+      }
+
+      // 4장 컨테이너 이벤트 위임 (어떤 블록에서 타이핑하든 3장에 100% 실시간 역반영)
+      function setupSec4Delegation() {
+        if (!sec4Container || sec4Container.dataset.syncDelegated) return;
+        sec4Container.dataset.syncDelegated = "true";
+
+        const handleSec4ContainerInput = (e) => {
+          const cell = e.target.closest("td");
+          if (!cell) return;
+          const overviewTable = cell.closest(".table-spec-overview");
+          if (!overviewTable) return;
+          const blk = cell.closest(".func-spec-block");
+          if (!blk) return;
+
+          const blocks = Array.from(sec4Container.querySelectorAll(".func-spec-block"));
+          const blkIdx = blocks.indexOf(blk);
+          if (blkIdx === -1) return;
+          const seqIdx = blkIdx + 1;
+
+          let fieldKey = cell.getAttribute("data-field");
+          if (!fieldKey) {
+            const tr = cell.closest("tr");
+            const lbl = tr?.querySelector("td:first-child")?.innerText.trim() || "";
+            if (lbl.includes("기능 ID") || lbl === "ID") fieldKey = "id";
+            else if (lbl.includes("기능명")) fieldKey = "name";
+            else if (lbl.includes("기능 설명") || lbl === "설명") fieldKey = "desc";
+            else if (lbl.includes("우선순위")) fieldKey = "priority";
+            else if (lbl.includes("의존")) fieldKey = "deps";
+            else if (lbl.includes("화면")) fieldKey = "screen";
+          }
+
+          if (fieldKey) {
+            syncFieldBetween3And4("4", seqIdx, fieldKey, cell.innerText.trim());
+          }
+        };
+
+        sec4Container.addEventListener("input", handleSec4ContainerInput);
+        sec4Container.addEventListener("keyup", handleSec4ContainerInput);
+        sec4Container.addEventListener("blur", handleSec4ContainerInput);
+      }
+
+      // 4장 아코디언 및 버튼 바인딩
       function bindSec4Events() {
         if (!sec4Container) return;
 
@@ -2100,45 +2252,29 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           });
         });
 
-        // 3. 4장 -> 3장 실시간 양방향 연동 리스너
-        sec4Container.querySelectorAll(".table-spec-overview [data-field]").forEach((cell) => {
-          if (cell.dataset.syncBound) return;
-          cell.dataset.syncBound = "true";
-
-          const handleSec4Input = () => {
-            const blk = cell.closest(".func-spec-block");
-            const seqIdx = blk?.getAttribute("data-feature-idx");
-            const fieldKey = cell.getAttribute("data-field");
-            const val = cell.innerText.trim();
-            if (seqIdx && fieldKey) {
-              syncFieldBetween3And4("4", seqIdx, fieldKey, val);
-            }
-          };
-
-          cell.addEventListener("input", handleSec4Input);
-          cell.addEventListener("keyup", handleSec4Input);
-          cell.addEventListener("blur", handleSec4Input);
-        });
+        setupSec4Delegation();
       }
 
-      // 3장 -> 4장 양방향 연동 및 클릭 이동 바인딩
+      // 3장 클릭 시 4장 스크롤 이동 바인딩
       function bindSec3Events() {
         const colMap = getColMap();
         tbody.querySelectorAll("tr").forEach((row) => {
-          const seqIdx = row.getAttribute("data-feature-idx");
           const cells = Array.from(row.querySelectorAll("td"));
           const fidCell = cells[colMap.id];
           const nameCell = cells[colMap.name];
 
-          // 클릭 시 4장의 해당 기능으로 스크롤 이동 & 아코디언 펼침
           [fidCell, nameCell].forEach((clickTarget) => {
             if (!clickTarget || clickTarget.dataset.linkBound) return;
             clickTarget.dataset.linkBound = "true";
             clickTarget.style.cursor = "pointer";
             clickTarget.title = "클릭하여 4장 상세 명세 위치로 바로 이동";
             clickTarget.addEventListener("click", () => {
-              if (!seqIdx) return;
-              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
+              const rows = Array.from(tbody.querySelectorAll("tr"));
+              const rIdx = rows.indexOf(row);
+              if (rIdx === -1) return;
+              const seqIdx = rIdx + 1;
+              const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
+              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || blocks[rIdx];
               if (targetBlk) {
                 const body = targetBlk.querySelector(".func-spec-body");
                 const arrow = targetBlk.querySelector(".chevron-svg");
@@ -2159,27 +2295,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               }
             });
           });
-
-          // 3장 수정 시 4장에 실시간 반영
-          cells.forEach((cell) => {
-            if (cell.dataset.syncBound) return;
-            cell.dataset.syncBound = "true";
-
-            const fieldKey = cell.getAttribute("data-field");
-            if (!fieldKey) return;
-
-            const handleSec3Input = () => {
-              const val = cell.innerText.trim();
-              if (seqIdx && fieldKey) {
-                syncFieldBetween3And4("3", seqIdx, fieldKey, val);
-              }
-            };
-
-            cell.addEventListener("input", handleSec3Input);
-            cell.addEventListener("keyup", handleSec3Input);
-            cell.addEventListener("blur", handleSec3Input);
-          });
         });
+
+        setupSec3Delegation();
       }
 
       // 9. 직군별 확인 기능 선택 드롭다운 툴바 렌더링 및 동기화
@@ -2302,6 +2420,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
         // 1) 3장 행 생성
         const newTr = document.createElement("tr");
+        newTr.setAttribute("data-feature-idx", String(nextSeq));
         for (let i = 0; i < colCount; i++) {
           const td = document.createElement("td");
           td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
@@ -2328,12 +2447,14 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           newBlock.scrollIntoView({ behavior: "smooth", block: "start" });
         }
 
-        // 3) 9장 연동 및 3장 리스너 바인딩
+        // 3) 전체 인덱스/필드 보장 및 9장 연동
+        ensureIndicesAndFields();
         bindSec3Events();
         syncSec9Dropdown();
 
-        if (newTr.children[3]) {
-          newTr.children[3].focus();
+        const colMap = getColMap();
+        if (newTr.children[colMap.name]) {
+          newTr.children[colMap.name].focus();
         } else if (newTr.children[1]) {
           newTr.children[1].focus();
         }
@@ -2373,11 +2494,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           if (targetBlk) {
             targetBlk.remove();
           } else {
-            // ID 매칭이 안 된 경우 마지막 블록 제거
             sec4Container.lastElementChild?.remove();
           }
         }
 
+        ensureIndicesAndFields();
         syncSec9Dropdown();
         syncTableChanges();
       });
@@ -2399,6 +2520,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (tbody && prev.tbody) tbody.innerHTML = prev.tbody;
         if (sec4Container && prev.s4) sec4Container.innerHTML = prev.s4;
 
+        ensureIndicesAndFields();
         bindSec4Events();
         bindSec3Events();
         syncSec9Dropdown();
@@ -2422,15 +2544,18 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         if (tbody && nextState.tbody) tbody.innerHTML = nextState.tbody;
         if (sec4Container && nextState.s4) sec4Container.innerHTML = nextState.s4;
 
+        ensureIndicesAndFields();
         bindSec4Events();
         bindSec3Events();
         syncSec9Dropdown();
         syncTableChanges();
       });
 
-      // 초기화: 4장 블록화, 3장 이벤트 바인딩, 9장 드롭다운 연동 실행
+      // 초기화: 1:1 속성 확정, 4장 블록화, 이벤트 위임 및 9장 연동 실행
+      ensureIndicesAndFields();
       syncSec4BlocksFromFeatures();
       bindSec3Events();
+      bindSec4Events();
     }
 
     // C. 마크다운 소스 편집기 토글 & 적용 리스너
