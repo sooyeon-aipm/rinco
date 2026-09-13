@@ -65,7 +65,7 @@
     },
     document: {
       title: "",
-      version: "v0.1",
+      version: "v1.0",
       status: "",
       confirmedNotes: [],
       sections: {
