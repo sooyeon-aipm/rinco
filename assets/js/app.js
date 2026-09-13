@@ -3202,7 +3202,20 @@ ${currentPathStr}
           toolbarClass: "sec6-row-toolbar",
           addLabel: "예외 추가",
           delLabel: "예외 삭제",
-          newRowFn: (colCount) => Array.from({ length: colCount }, () => "내용을 입력해주세요")
+          newRowFn: (colCount, tbody) => {
+            // 기존 EX-xxx 최대 번호 계산 후 +1
+            let maxNum = 0;
+            Array.from(tbody.querySelectorAll("tr")).forEach((tr) => {
+              const firstCell = tr.querySelector("td")?.innerText.trim() || "";
+              const m = firstCell.match(/^EX-(\d+)$/);
+              if (m) {
+                const n = parseInt(m[1], 10);
+                if (n > maxNum) maxNum = n;
+              }
+            });
+            const nextId = `EX-${String(maxNum + 1).padStart(3, "0")}`;
+            return Array.from({ length: colCount }, (_, i) => i === 0 ? nextId : "내용을 입력해주세요");
+          }
         },
         {
           match: (h) => h.textContent.includes("7. 참조 문서") || h.textContent.includes("7. 참조"),
@@ -3271,7 +3284,7 @@ ${currentPathStr}
           e.stopPropagation();
           const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
           const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 1;
-          const cellTexts = newRowFn(colCount);
+          const cellTexts = newRowFn(colCount, tbody);
 
           const newTr = document.createElement("tr");
           cellTexts.forEach((text) => {
