@@ -1725,19 +1725,456 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const thead = table.querySelector("thead");
       const tbody = table.querySelector("tbody") || table;
 
+      // 4장 및 9장 섹션 헤딩 탐색
+      const sec4Heading = headings.find((h) => h.textContent.includes("4. 기능별 상세 명세"));
+      const sec5Heading = headings.find((h) => h.textContent.includes("5. 품질 및 비기능 요구사항") || h.textContent.includes("5. 품질"));
+      const sec9Heading = headings.find((h) => h.textContent.includes("9. 직군별 검토 현황") || h.textContent.includes("9. 직군별 확인"));
+
+      // 4장 기능별 상세 명세 컨테이너 준비
+      let sec4Container = editor.querySelector(".func-spec-sec4-container");
+      if (!sec4Container && sec4Heading) {
+        sec4Container = document.createElement("div");
+        sec4Container.className = "func-spec-sec4-container";
+        sec4Container.style.cssText = "margin: 16px 0 28px;";
+
+        const nodesToMove = [];
+        let curr = sec4Heading.nextElementSibling;
+        while (curr && curr !== sec5Heading && !curr.textContent.includes("5. 품질")) {
+          nodesToMove.push(curr);
+          curr = curr.nextElementSibling;
+        }
+        sec4Heading.parentNode.insertBefore(sec4Container, sec4Heading.nextSibling);
+        nodesToMove.forEach((node) => sec4Container.appendChild(node));
+      }
+
+      // 글자 크기와 동일한(13px) 미니멀 인라인 SVG 아이콘 정의
+      const iconPlus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+      const iconMinus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+      const iconUndo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>`;
+      const iconChevron = `<svg class="chevron-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; transition:transform 0.2s ease;"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
       // 실행 취소(되돌리기) 히스토리 관리
       let historyStack = [];
       function pushHistory() {
         const hHtml = thead ? thead.innerHTML : "";
         const bHtml = tbody ? tbody.innerHTML : "";
-        historyStack.push({ thead: hHtml, tbody: bHtml });
+        const s4Html = sec4Container ? sec4Container.innerHTML : "";
+        historyStack.push({ thead: hHtml, tbody: bHtml, s4: s4Html });
         if (historyStack.length > 20) historyStack.shift();
       }
 
-      // 글자 크기와 동일한(13px) 미니멀 인라인 SVG 아이콘 정의 (튀지 않고 자연스러운 선형 스타일)
-      const iconPlus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-      const iconMinus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-      const iconUndo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>`;
+      // 순차 기능 ID 자동 계산 (기존 FR-xxx 중 최대 번호 + 1, 중복 방지)
+      function getNextFeatureId() {
+        const allText = (editor.innerText || "") + " " + (table.innerText || "");
+        const matches = allText.match(/FR-(\d+)/g) || [];
+        let maxNum = 0;
+        matches.forEach((m) => {
+          const num = parseInt(m.replace("FR-", ""), 10);
+          if (!isNaN(num) && num > maxNum) maxNum = num;
+        });
+        return `FR-${String(maxNum + 1).padStart(3, "0")}`;
+      }
+
+      // 3장 표 열 인덱스 매핑 계산
+      function getColMap() {
+        const headers = Array.from(table.querySelectorAll("thead tr th, thead tr td, tbody tr:first-child td"));
+        const map = { id: 0, name: 3, desc: 4, priority: 5, deps: 6, screen: 7 };
+        headers.forEach((h, idx) => {
+          const txt = h.innerText.trim();
+          if (txt.includes("기능 ID") || txt === "ID") map.id = idx;
+          else if (txt.includes("기능명")) map.name = idx;
+          else if (txt.includes("설명")) map.desc = idx;
+          else if (txt.includes("우선순위")) map.priority = idx;
+          else if (txt.includes("의존")) map.deps = idx;
+          else if (txt.includes("화면")) map.screen = idx;
+        });
+        return map;
+      }
+
+      // 3장 표에서 모든 기능 데이터 목록 추출
+      function getFeatureList() {
+        const colMap = getColMap();
+        const rows = Array.from(tbody.querySelectorAll("tr"));
+        return rows.map((r, idx) => {
+          const cells = Array.from(r.querySelectorAll("td"));
+          const id = cells[colMap.id]?.innerText.trim() || `FR-${String(idx + 1).padStart(3, "0")}`;
+          const name = cells[colMap.name]?.innerText.trim() || "내용을 입력해주세요";
+          const desc = cells[colMap.desc]?.innerText.trim() || "내용을 입력해주세요";
+          const priority = cells[colMap.priority]?.innerText.trim() || "내용을 입력해주세요";
+          const deps = cells[colMap.deps]?.innerText.trim() || "내용을 입력해주세요";
+          const screen = cells[colMap.screen]?.innerText.trim() || "내용을 입력해주세요";
+          return { id, name, desc, priority, deps, screen, row: r, index: idx + 1 };
+        });
+      }
+
+      // 4장 직군별 검토 상태 뱃지 및 문구 계산
+      function getFeatureReviewStatuses(featureId) {
+        const allReviews = state().reviews || [];
+        const fReviews = allReviews.filter((r) => {
+          const t = (r.target || "") + " " + (r.title || "") + " " + (r.reason || "");
+          return t.includes(featureId);
+        });
+
+        const roles = [
+          { key: "pm", label: "기획", match: ["기획", "기획자", "pm"] },
+          { key: "designer", label: "디자인", match: ["디자인", "디자이너"] },
+          { key: "developer", label: "개발", match: ["개발", "개발자"] },
+          { key: "qa", label: "QA", match: ["QA", "qa"] }
+        ];
+
+        const statuses = {};
+        roles.forEach((rl) => {
+          const roleItems = fReviews.filter((item) => rl.match.includes(item.role));
+          if (!roleItems.length) {
+            statuses[rl.key] = { label: "⚪ 상태 미등록", color: "#64748b" };
+          } else {
+            const hasPending = roleItems.some((item) => !item.applied);
+            if (hasPending) {
+              statuses[rl.key] = { label: "🟡 검토 중", color: "#d97706" };
+            } else {
+              statuses[rl.key] = { label: "🟢 검토 완료", color: "#16a34a" };
+            }
+          }
+        });
+        return statuses;
+      }
+
+      // 4장 기능별 상세 명세 HTML 템플릿 생성
+      function createSec4BlockHtml(feature, seqIndex) {
+        const revStatus = getFeatureReviewStatuses(feature.id);
+        return `
+          <article class="func-spec-block" data-feature-id="${feature.id}" style="margin:16px 0; border:1px solid #e1e8f5; border-radius:12px; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.02); overflow:hidden; transition:all 0.25s ease;">
+            <div class="func-spec-header" style="display:flex; align-items:center; justify-content:space-between; padding:12px 18px; background:#f8fafe; cursor:pointer; user-select:none; border-bottom:1px solid #e1e8f5;" title="클릭하여 상세 명세 접기/펼치기">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="func-spec-arrow" style="display:inline-flex; align-items:center; color:#4a6296;">${iconChevron}</span>
+                <span class="func-spec-title" style="font-size:15px; font-weight:700; color:#1e293b;">4.${seqIndex} ${feature.id} · <span class="func-name-text">${escapeHTML(feature.name)}</span></span>
+              </div>
+              <span class="func-spec-toggle-badge" style="font-size:11.5px; font-weight:600; color:#475569; background:#edf2f7; padding:2px 8px; border-radius:6px;">접기/펼치기</span>
+            </div>
+            <div class="func-spec-body" style="padding:18px 20px;">
+              <h5 class="ai-h4" style="font-size:14.5px; font-weight:700; margin:4px 0 10px; color:#202e46;">A. 기능 개요</h5>
+              <div style="overflow-x:auto; margin:8px 0 16px;">
+                <table class="table-spec-overview" style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
+                  <tbody>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 ID</td><td class="cell-fid" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.id)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능명</td><td class="cell-fname" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.name)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 설명</td><td class="cell-fdesc" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.desc)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 및 권한</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">우선순위</td><td class="cell-fpriority" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.priority)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">의존 기능 및 시스템</td><td class="cell-fdeps" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.deps)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 ID 및 디자인</td><td class="cell-fscreen" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.screen)}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h5 class="ai-h4" style="font-size:14.5px; font-weight:700; margin:16px 0 10px; color:#202e46;">B. 동작 규칙</h5>
+              <div style="overflow-x:auto; margin:8px 0 16px;">
+                <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
+                  <tbody>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 계기</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 전 조건</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">입력 정보</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기본 처리 과정</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">처리 결과</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">상태 변화</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">예외 / 오류 처리</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h5 class="ai-h4" style="font-size:14.5px; font-weight:700; margin:16px 0 10px; color:#202e46;">C. 기능 완료 기준 및 검증</h5>
+              <div style="overflow-x:auto; margin:8px 0 16px;">
+                <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
+                  <thead style="background:#f8fafe;">
+                    <tr><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">검증 ID</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">사전 조건</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">실행 행동 또는 이벤트</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">기대 결과</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td style="padding:8px 12px; border:1px solid #e1e8f5;">AC-${String(seqIndex).padStart(3, "0")}</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h5 class="ai-h4" style="font-size:14.5px; font-weight:700; margin:16px 0 10px; color:#202e46;">D. 사용자 영향 및 화면 구성</h5>
+              <div style="overflow-x:auto; margin:8px 0 16px;">
+                <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
+                  <tbody>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 영향</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 진입 및 이동 경로</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 요소 및 상태</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">알림 및 안내 문구</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 하단 직군별 검토 상태 연결 카드 -->
+              <div class="func-role-review-card" contenteditable="false" style="margin-top:24px; padding:14px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                <div>
+                  <div style="font-size:12px; font-weight:700; color:#475569; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+                    <span>직군별 검토 상태</span>
+                    <span style="font-size:11px; font-weight:600; color:#64748b; background:#e2e8f0; padding:1px 6px; border-radius:4px;">${feature.id}</span>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:12px; font-size:12.5px; color:#334155; flex-wrap:wrap;">
+                    <span>기획: <strong style="color:${revStatus.pm.color};">${revStatus.pm.label}</strong></span>
+                    <span style="color:#cbd5e1;">|</span>
+                    <span>디자인: <strong style="color:${revStatus.designer.color};">${revStatus.designer.label}</strong></span>
+                    <span style="color:#cbd5e1;">|</span>
+                    <span>개발: <strong style="color:${revStatus.developer.color};">${revStatus.developer.label}</strong></span>
+                    <span style="color:#cbd5e1;">|</span>
+                    <span>QA: <strong style="color:${revStatus.qa.color};">${revStatus.qa.label}</strong></span>
+                  </div>
+                </div>
+                <button type="button" class="btn-go-role-review" data-feature-id="${feature.id}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 14px; font-size:12.5px; font-weight:600; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
+                  <span>관점별 검토에서 확인</span>
+                  <span aria-hidden="true" style="font-size:13px;">→</span>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      // 4장 기존 요소들을 아코디언 블록 형태로 재구성
+      function syncSec4BlocksFromFeatures() {
+        if (!sec4Container) return;
+        const features = getFeatureList();
+        const existingBlocks = Array.from(sec4Container.querySelectorAll(".func-spec-block"));
+
+        // 만약 블록이 아직 생성되어 있지 않다면 생성
+        if (!existingBlocks.length) {
+          sec4Container.innerHTML = features.map((f, i) => createSec4BlockHtml(f, i + 1)).join("");
+        } else {
+          // 기존 블록과 3장 기능 목록을 동기화
+          features.forEach((feat, idx) => {
+            let blk = sec4Container.querySelector(`.func-spec-block[data-feature-id="${feat.id}"]`);
+            if (!blk) {
+              const temp = document.createElement("div");
+              temp.innerHTML = createSec4BlockHtml(feat, idx + 1);
+              sec4Container.appendChild(temp.firstElementChild);
+            } else {
+              // 헤더 제목 및 텍스트 갱신
+              const titleElem = blk.querySelector(".func-spec-title");
+              if (titleElem) {
+                titleElem.innerHTML = `4.${idx + 1} ${feat.id} · <span class="func-name-text">${escapeHTML(feat.name)}</span>`;
+              }
+              const nameCell = blk.querySelector(".cell-fname");
+              if (nameCell && nameCell.innerText.trim() !== feat.name) {
+                nameCell.textContent = feat.name;
+              }
+            }
+          });
+
+          // 3장에서 삭제된 기능은 4장에서도 제거
+          existingBlocks.forEach((blk) => {
+            const fid = blk.dataset.featureId;
+            if (fid && !features.some((f) => f.id === fid)) {
+              blk.remove();
+            }
+          });
+        }
+
+        bindSec4Events();
+        syncSec9Dropdown();
+      }
+
+      // 4장 아코디언 및 버튼 이벤트 바인딩
+      function bindSec4Events() {
+        if (!sec4Container) return;
+
+        // 1. 아코디언 접기/펼치기
+        sec4Container.querySelectorAll(".func-spec-header").forEach((hdr) => {
+          if (hdr.dataset.bound) return;
+          hdr.dataset.bound = "true";
+          hdr.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const blk = hdr.closest(".func-spec-block");
+            const body = blk?.querySelector(".func-spec-body");
+            const arrow = hdr.querySelector(".chevron-svg");
+            const badge = hdr.querySelector(".func-spec-toggle-badge");
+            if (!body) return;
+
+            const isCollapsed = body.style.display === "none";
+            if (isCollapsed) {
+              body.style.display = "block";
+              if (arrow) arrow.style.transform = "rotate(0deg)";
+              if (badge) badge.textContent = "접기";
+            } else {
+              body.style.display = "none";
+              if (arrow) arrow.style.transform = "rotate(-90deg)";
+              if (badge) badge.textContent = "펼치기";
+            }
+          });
+        });
+
+        // 2. 관점별 검토 이동 버튼 바인딩
+        sec4Container.querySelectorAll(".btn-go-role-review").forEach((btn) => {
+          if (btn.dataset.bound) return;
+          btn.dataset.bound = "true";
+          btn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const fid = btn.dataset.featureId;
+            if (fid) {
+              window.__selectedFeatureId = fid;
+            }
+            navigate("role-review");
+          });
+        });
+
+        // 3. 4장 -> 3장 실시간 양방향 연동 리스너
+        sec4Container.querySelectorAll(".table-spec-overview td").forEach((cell) => {
+          if (cell.dataset.bound) return;
+          cell.dataset.bound = "true";
+          cell.addEventListener("input", () => {
+            const blk = cell.closest(".func-spec-block");
+            if (!blk) return;
+            const fid = blk.dataset.featureId;
+            const rowTr = cell.closest("tr");
+            const label = rowTr?.querySelector("td:first-child")?.innerText.trim();
+            const val = cell.innerText.trim();
+
+            const colMap = getColMap();
+            const target3Row = Array.from(tbody.querySelectorAll("tr")).find((tr) => {
+              return tr.querySelector("td")?.innerText.trim() === fid;
+            });
+            if (!target3Row) return;
+
+            const cells3 = Array.from(target3Row.querySelectorAll("td"));
+
+            if (label === "기능명") {
+              const headerTitle = blk.querySelector(".func-name-text");
+              if (headerTitle) headerTitle.textContent = val;
+              if (cells3[colMap.name]) cells3[colMap.name].textContent = val;
+              syncSec9Dropdown();
+            } else if (label === "기능 설명" && cells3[colMap.desc]) {
+              cells3[colMap.desc].textContent = val;
+            } else if (label === "우선순위" && cells3[colMap.priority]) {
+              cells3[colMap.priority].textContent = val;
+            } else if (label === "의존 기능 및 시스템" && cells3[colMap.deps]) {
+              cells3[colMap.deps].textContent = val;
+            } else if (label === "화면 ID 및 디자인" && cells3[colMap.screen]) {
+              cells3[colMap.screen].textContent = val;
+            }
+
+            syncTableChanges();
+          });
+        });
+      }
+
+      // 3장 -> 4장 양방향 연동 및 클릭 이동 바인딩
+      function bindSec3Events() {
+        const colMap = getColMap();
+        tbody.querySelectorAll("tr").forEach((row) => {
+          const cells = Array.from(row.querySelectorAll("td"));
+          const fidCell = cells[colMap.id];
+          const nameCell = cells[colMap.name];
+
+          // 클릭 시 4장의 해당 기능으로 스크롤 이동 & 아코디언 펼침
+          [fidCell, nameCell].forEach((clickTarget) => {
+            if (!clickTarget || clickTarget.dataset.linkBound) return;
+            clickTarget.dataset.linkBound = "true";
+            clickTarget.style.cursor = "pointer";
+            clickTarget.title = "클릭하여 4장 상세 명세 위치로 바로 이동";
+            clickTarget.addEventListener("click", (e) => {
+              const fid = cells[colMap.id]?.innerText.trim();
+              if (!fid) return;
+              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-id="${fid}"]`);
+              if (targetBlk) {
+                const body = targetBlk.querySelector(".func-spec-body");
+                const arrow = targetBlk.querySelector(".chevron-svg");
+                const badge = targetBlk.querySelector(".func-spec-toggle-badge");
+                if (body && body.style.display === "none") {
+                  body.style.display = "block";
+                  if (arrow) arrow.style.transform = "rotate(0deg)";
+                  if (badge) badge.textContent = "접기";
+                }
+                targetBlk.scrollIntoView({ behavior: "smooth", block: "start" });
+                const origBg = targetBlk.style.background;
+                targetBlk.style.background = "#eff6ff";
+                targetBlk.style.boxShadow = "0 0 0 2px #3b82f6";
+                setTimeout(() => {
+                  targetBlk.style.background = origBg || "#ffffff";
+                  targetBlk.style.boxShadow = "0 1px 3px rgba(0,0,0,0.02)";
+                }, 1400);
+              }
+            });
+          });
+
+          // 3장 수정 시 4장에 실시간 반영
+          cells.forEach((cell, cIdx) => {
+            if (cell.dataset.syncBound) return;
+            cell.dataset.syncBound = "true";
+            cell.addEventListener("input", () => {
+              const fid = cells[colMap.id]?.innerText.trim();
+              if (!fid || !sec4Container) return;
+              const targetBlk = sec4Container.querySelector(`.func-spec-block[data-feature-id="${fid}"]`);
+              if (!targetBlk) return;
+
+              const val = cell.innerText.trim();
+              if (cIdx === colMap.name) {
+                const titleElem = targetBlk.querySelector(".func-name-text");
+                if (titleElem) titleElem.textContent = val;
+                const ovName = targetBlk.querySelector(".cell-fname");
+                if (ovName) ovName.textContent = val;
+                syncSec9Dropdown();
+              } else if (cIdx === colMap.desc) {
+                const ovDesc = targetBlk.querySelector(".cell-fdesc");
+                if (ovDesc) ovDesc.textContent = val;
+              } else if (cIdx === colMap.priority) {
+                const ovPrio = targetBlk.querySelector(".cell-fpriority");
+                if (ovPrio) ovPrio.textContent = val;
+              } else if (cIdx === colMap.deps) {
+                const ovDeps = targetBlk.querySelector(".cell-fdeps");
+                if (ovDeps) ovDeps.textContent = val;
+              } else if (cIdx === colMap.screen) {
+                const ovScreen = targetBlk.querySelector(".cell-fscreen");
+                if (ovScreen) ovScreen.textContent = val;
+              }
+              syncTableChanges();
+            });
+          });
+        });
+      }
+
+      // 9. 직군별 확인 기능 선택 드롭다운 툴바 렌더링 및 동기화
+      function syncSec9Dropdown() {
+        if (!sec9Heading) return;
+        let toolbar9 = sec9Heading.parentElement?.querySelector(".func-sec9-toolbar") || sec9Heading.nextElementSibling;
+        const features = getFeatureList();
+
+        if (!toolbar9 || !toolbar9.classList.contains("func-sec9-toolbar")) {
+          toolbar9 = document.createElement("div");
+          toolbar9.className = "func-sec9-toolbar";
+          toolbar9.setAttribute("contenteditable", "false");
+          toolbar9.style.cssText = "margin: 12px 0 16px; padding: 12px 18px; background: #f8fafe; border: 1px solid #e1e8f5; border-radius: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; user-select: none;";
+          sec9Heading.parentNode.insertBefore(toolbar9, sec9Heading.nextSibling);
+        }
+
+        const optionsHtml = features.map((f) => `<option value="${f.id}">${f.id} · ${escapeHTML(f.name)}</option>`).join("");
+        toolbar9.innerHTML = `
+          <label style="font-size: 13px; font-weight: 700; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
+            <span>기능 선택:</span>
+            <select class="sec9-feature-select" style="padding: 5px 12px; font-size: 13px; font-weight: 600; color: #1e293b; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; outline: none;">
+              ${optionsHtml || `<option value="">등록된 기능 없음</option>`}
+            </select>
+          </label>
+          <span style="font-size: 12px; color: #64748b; margin-left: 4px;">선택한 기능의 직군별 검토 상태와 확인 항목이 연결됩니다.</span>
+        `;
+
+        const selectElem = toolbar9.querySelector(".sec9-feature-select");
+        if (selectElem) {
+          selectElem.onchange = () => {
+            const selectedFid = selectElem.value;
+            const table9 = sec9Heading.parentNode.querySelector("table");
+            if (table9) {
+              const caption = table9.querySelector("caption") || document.createElement("caption");
+              caption.style.cssText = "caption-side: top; text-align: left; font-size: 12px; font-weight: 600; color: #2563eb; padding-bottom: 6px;";
+              caption.textContent = `현재 선택된 기능: [${selectedFid}] 직군별 확인 기준`;
+              if (!table9.querySelector("caption")) table9.insertBefore(caption, table9.firstChild);
+            }
+          };
+        }
+      }
 
       // 툴바 렌더링 및 중복 생성 방지
       let toolbar = tableWrapper.parentElement?.querySelector(".func-table-toolbar") || tableWrapper.querySelector(".func-table-toolbar");
@@ -1753,7 +2190,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       toolbar.innerHTML = `
         <span style="font-size:12px; font-weight:700; color:#5a6882; margin-right:2px;">기능 목록 편집:</span>
         <button type="button" class="btn-table-add-row" style="${btnStyle}">
-          ${iconPlus}<span>행 추가</span>
+          ${iconPlus}<span>기능 추가</span>
         </button>
         <button type="button" class="btn-table-del-row" style="${btnStyle}">
           ${iconMinus}<span>행 삭제</span>
@@ -1766,7 +2203,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           ${iconMinus}<span>열 삭제</span>
         </button>
         <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
-        <button type="button" class="btn-table-undo" style="${btnStyle}" title="직전 표 편집 취소">
+        <button type="button" class="btn-table-undo" style="${btnStyle}" title="직전 편집 상태로 되돌리기">
           ${iconUndo}<span>되돌리기</span>
         </button>
       `;
@@ -1777,6 +2214,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         btn.onmouseleave = () => { btn.style.background = "#ffffff"; btn.style.borderColor = "#dce3ee"; btn.style.color = "#475569"; };
       });
 
+      // 전체 변경사항 실시간 저장 및 마크다운 동기화
       function syncTableChanges() {
         notifyDocSave("saving");
         clearTimeout(saveTimeout);
@@ -1809,17 +2247,18 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }, 300);
       }
 
-      // 1. 행 추가
+      // 1. 기능 추가 (3장 행 추가 + 4장 세로 상세 블록 생성 + 9장 연동)
       toolbar.querySelector(".btn-table-add-row")?.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         pushHistory();
 
         const colCount = thead ? thead.querySelectorAll("th, td").length : (table.querySelector("tr")?.children.length || 9);
+        const newId = getNextFeatureId();
         const existingRows = tbody.querySelectorAll("tr");
-        const nextIndex = existingRows.length + 1;
-        const newId = `FR-${String(nextIndex).padStart(3, "0")}`;
+        const nextSeq = existingRows.length + 1;
 
+        // 1) 3장 행 생성
         const newTr = document.createElement("tr");
         for (let i = 0; i < colCount; i++) {
           const td = document.createElement("td");
@@ -1829,24 +2268,75 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }
         tbody.appendChild(newTr);
 
-        if (newTr.children[1]) {
+        // 2) 4장 세로 상세 명세 블록 생성
+        if (sec4Container) {
+          const featureObj = {
+            id: newId,
+            name: "내용을 입력해주세요",
+            desc: "내용을 입력해주세요",
+            priority: "내용을 입력해주세요",
+            deps: "내용을 입력해주세요",
+            screen: "내용을 입력해주세요"
+          };
+          const temp = document.createElement("div");
+          temp.innerHTML = createSec4BlockHtml(featureObj, nextSeq);
+          const newBlock = temp.firstElementChild;
+          sec4Container.appendChild(newBlock);
+          bindSec4Events();
+          newBlock.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        // 3) 9장 연동 및 3장 리스너 바인딩
+        bindSec3Events();
+        syncSec9Dropdown();
+
+        if (newTr.children[3]) {
+          newTr.children[3].focus();
+        } else if (newTr.children[1]) {
           newTr.children[1].focus();
         }
 
         syncTableChanges();
       });
 
-      // 2. 행 삭제
+      // 2. 기능 삭제 (확인 팝업 후 3장 행 삭제 + 4장 상세 블록 동시 삭제, 9장 검토 기록 보존)
       toolbar.querySelector(".btn-table-del-row")?.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         const rows = tbody.querySelectorAll("tr");
         if (rows.length <= 1) {
-          alert("기능 목록에는 최소 한 개의 행이 유지되어야 합니다.");
+          alert("기능 목록에는 최소 한 개의 기능이 유지되어야 합니다.");
           return;
         }
+
+        const lastRow = tbody.lastElementChild;
+        const delFeatureId = lastRow?.querySelector("td")?.innerText?.trim() || "";
+
+        const confirmMsg = delFeatureId
+          ? `"${delFeatureId}" 기능을 삭제하시겠어요?\n\n기능 목록과 연결된 상세 명세에서도 함께 삭제됩니다.`
+          : "해당 기능을 삭제하시겠어요?\n\n기능 목록과 연결된 상세 명세에서도 함께 삭제됩니다.";
+
+        if (!window.confirm(confirmMsg)) {
+          return;
+        }
+
         pushHistory();
-        tbody.lastElementChild?.remove();
+
+        // 3장 마지막 행 삭제
+        lastRow?.remove();
+
+        // 4장 해당 기능 블록 삭제
+        if (sec4Container && delFeatureId) {
+          const targetBlk = sec4Container.querySelector(`.func-spec-block[data-feature-id="${delFeatureId}"]`);
+          if (targetBlk) {
+            targetBlk.remove();
+          } else {
+            // ID 매칭이 안 된 경우 마지막 블록 제거
+            sec4Container.lastElementChild?.remove();
+          }
+        }
+
+        syncSec9Dropdown();
         syncTableChanges();
       });
 
@@ -1878,6 +2368,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           row.appendChild(td);
         });
 
+        bindSec3Events();
         syncTableChanges();
       });
 
@@ -1898,10 +2389,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           if (row === theadTr) return;
           row.lastElementChild?.remove();
         });
+        bindSec3Events();
         syncTableChanges();
       });
 
-      // 5. 되돌리기 (실행 취소)
+      // 5. 되돌리기 (실행 취소: 3장 표 및 4장 상세 블록 일괄 롤백)
       toolbar.querySelector(".btn-table-undo")?.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1912,8 +2404,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         const prev = historyStack.pop();
         if (thead && prev.thead) thead.innerHTML = prev.thead;
         if (tbody && prev.tbody) tbody.innerHTML = prev.tbody;
+        if (sec4Container && prev.s4) sec4Container.innerHTML = prev.s4;
+
+        bindSec4Events();
+        bindSec3Events();
+        syncSec9Dropdown();
         syncTableChanges();
       });
+
+      // 초기화: 4장 블록화, 3장 이벤트 바인딩, 9장 드롭다운 연동 실행
+      syncSec4BlocksFromFeatures();
+      bindSec3Events();
     }
 
     // C. 마크다운 소스 편집기 토글 & 적용 리스너
@@ -2243,8 +2744,21 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       tab.innerHTML = count > 0 ? `${labelText} <span class="status-pill warning" style="font-size:11px; padding:2px 6px; margin-left:4px;">${count}</span>` : `${labelText} ✓`;
     });
 
+    window.renderReviews = renderReviews;
+    const selFid = window.__selectedFeatureId;
+    let selectedBanner = "";
+    if (selFid) {
+      selectedBanner = `
+        <div class="selected-feature-banner" style="margin-bottom:14px; padding:10px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; display:flex; align-items:center; justify-content:space-between; font-size:12.5px; color:#1e40af;">
+          <span>🎯 기능명세서 연계: <strong>${escapeHTML(selFid)}</strong> 관련 검토 항목</span>
+          <button type="button" onclick="window.__selectedFeatureId=null; window.renderReviews('${role}');" style="background:none; border:none; color:#2563eb; cursor:pointer; font-size:11.5px; font-weight:600; text-decoration:underline;">모든 항목 보기</button>
+        </div>
+      `;
+    }
+
     if (!items.length) {
       list.innerHTML = `
+        ${selectedBanner}
         <div style="text-align:center; padding: 32px 16px; background: rgba(255,255,255,0.6); border-radius:14px; color:#68758d; font-size:13.5px; border:1px dashed rgba(70,85,112,0.18);">
           ${role} 관점의 검토 항목이 아직 등록되지 않았습니다.
         </div>
@@ -2258,11 +2772,15 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       return `<span class="status-pill" style="background:#eff6ff; color:#1d4ed8; font-size:11.5px;"><span class="status-dot" style="background:#3b82f6;"></span>우선순위 보통</span>`;
     };
 
-    list.innerHTML = items.map((item) => `
-      <article class="review-card ${item.applied ? "applied" : ""}" data-review="${item.id}" style="padding:20px; border-radius:14px; margin-bottom:16px;">
+    list.innerHTML = selectedBanner + items.map((item) => {
+      const isTargetMatched = selFid && ((item.target || "") + " " + (item.title || "")).includes(selFid);
+      const highlightStyle = isTargetMatched ? "border: 2px solid #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);" : "";
+      return `
+      <article class="review-card ${item.applied ? "applied" : ""}" data-review="${item.id}" style="padding:20px; border-radius:14px; margin-bottom:16px; ${highlightStyle}">
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
           ${priorityBadge(item.priority)}
           ${item.feedbackType ? `<span class="status-pill" style="font-size:11.5px; background:#f1f5f9; color:#475569;">${escapeHTML(item.feedbackType)}</span>` : ""}
+          ${isTargetMatched ? `<span class="status-pill" style="font-size:11px; background:#dbeafe; color:#1d4ed8; font-weight:700;">연계 기능: ${escapeHTML(selFid)}</span>` : ""}
           <p class="req-id" style="margin:0 0 0 auto; font-size:12px; color:#64748b;">${escapeHTML(item.target)}</p>
         </div>
         <h3 style="font-size:16px; font-weight:700; color:#1e293b; margin:0 0 12px; line-height:1.4;">${escapeHTML(item.title)}</h3>
@@ -2283,7 +2801,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           </div>
         </div>
       </article>
-    `).join("");
+      `;
+    }).join("");
 
     $$("[data-apply-review]").forEach((button) => button.addEventListener("click", () => applyReview(button.dataset.applyReview)));
     $$("[data-alt-review]").forEach((button) => button.addEventListener("click", () => {
