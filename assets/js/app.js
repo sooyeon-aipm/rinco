@@ -1765,6 +1765,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                 tr.setAttribute("data-depth2", val);
               }
             }
+            // depthPath 초기화 (depth1/depth2를 배열로)
+            if (!tr.getAttribute("data-depth-path")) {
+              const dp1 = tr.dataset.depth1 || "";
+              const dp2 = tr.dataset.depth2 || "";
+              const dp = dp1 ? (dp2 ? [dp1, dp2] : [dp1]) : [];
+              if (dp.length) tr.setAttribute("data-depth-path", JSON.stringify(dp));
+            }
           });
 
           // thead 및 tbody에서 높은 인덱스부터 컬럼 제거 (요구사항 4번: Depth 컬럼 분리)
@@ -1779,10 +1786,36 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }
       }
 
-      // 3.1 기능 구조 UI 렌더링 및 동기화 (요구사항 1, 2, 11, 12번)
-      let customDepths = []; // 사용자가 직접 추가한 Depth 그룹 목록 [{ d1, d2 }]
+      // 3.1 기능 구조 UI 렌더링 및 동기화 (n단계 depthPath 기반 재귀 트리)
       let sec3StructureBox = editor.querySelector(".func-sec3-structure-box");
       let sec32Heading = editor.querySelector(".func-sec3-2-heading");
+
+      // depthPath 헬퍼: tr.dataset에서 배열 형태로 읽기
+      function getDepthPath(tr) {
+        try {
+          const raw = tr.getAttribute("data-depth-path");
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        // fallback: 기존 depth1, depth2 호환
+        const d1 = tr.dataset.depth1 || tr.getAttribute("data-depth1") || "";
+        const d2 = tr.dataset.depth2 || tr.getAttribute("data-depth2") || "";
+        const path = [];
+        if (d1) path.push(d1);
+        if (d2) path.push(d2);
+        return path;
+      }
+
+      // depthPath 저장
+      function setDepthPath(tr, depthArr) {
+        const jsonStr = JSON.stringify(depthArr);
+        tr.setAttribute("data-depth-path", jsonStr);
+        tr.dataset.depthPath = jsonStr;
+        // 하위 호환: depth1, depth2 갱신
+        tr.dataset.depth1 = depthArr[0] || "";
+        tr.setAttribute("data-depth1", depthArr[0] || "");
+        tr.dataset.depth2 = depthArr[1] || "";
+        tr.setAttribute("data-depth2", depthArr[1] || "");
+      }
 
       function syncSec3StructureTree() {
         if (!sec3StructureBox) {
@@ -1790,8 +1823,6 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           sec3StructureBox.className = "func-sec3-structure-box";
           sec3StructureBox.setAttribute("contenteditable", "false");
           sec3StructureBox.style.cssText = "margin: 14px 0 20px; border: 1.5px solid #dbeafe; border-radius: 10px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.02); overflow: hidden;";
-
-          // 3. 기능 목록 헤딩 바로 뒤에 3.1 기능 구조 패널 삽입
           funcListHeading.parentNode.insertBefore(sec3StructureBox, funcListHeading.nextSibling);
         }
 
@@ -1804,93 +1835,133 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }
 
         const features = getFeatureList();
-        const treeMap = {};
 
+        // n단계 트리 생성 (재귀적 trie 구조)
+        // 각 노드: { _features: [...], [childKey]: childNode }
+        function insertToTrie(node, depthArr, feature) {
+          if (!depthArr.length) {
+            node._features = node._features || [];
+            node._features.push(feature);
+            return;
+          }
+          const key = depthArr[0];
+          if (!node[key]) node[key] = { _features: [] };
+          insertToTrie(node[key], depthArr.slice(1), feature);
+        }
+
+        const trie = { _features: [] };
         features.forEach((f) => {
-          const d1 = f.depth1 || "분류 미지정";
-          const d2 = f.depth2 || "기타";
-          if (!treeMap[d1]) treeMap[d1] = {};
-          if (!treeMap[d1][d2]) treeMap[d1][d2] = [];
-          treeMap[d1][d2].push(f);
+          const depthRow = tbody.querySelectorAll("tr")[features.indexOf(f)];
+          const dp = depthRow ? getDepthPath(depthRow) : [];
+          const normalizedPath = dp.length ? dp : ["분류 미지정"];
+          f._depthPath = normalizedPath;
+          insertToTrie(trie, normalizedPath, f);
         });
 
-        // 사용자가 추가한 빈 커스텀 Depth 그룹도 트리에 반영
-        customDepths.forEach((cd) => {
-          if (!treeMap[cd.d1]) treeMap[cd.d1] = {};
-          if (!treeMap[cd.d1][cd.d2]) treeMap[cd.d1][cd.d2] = [];
-        });
+        // 재귀적 HTML 렌더링
+        const depthColors = ["#2563eb", "#7c3aed", "#0891b2", "#15803d", "#c2410c", "#b45309"];
+        const depthBgColors = ["#eff6ff", "#f5f3ff", "#e0f2fe", "#dcfce7", "#fff7ed", "#fefce8"];
 
-        let treeHtml = "";
-        Object.keys(treeMap).forEach((d1) => {
-          treeHtml += '<div class="tree-d1-group" style="margin-bottom:12px;">' +
-            '<div class="tree-d1-header" style="font-size:13.5px; font-weight:700; color:#1e293b; display:flex; align-items:center; gap:6px; padding:4px 0;">' +
-              '<span style="color:#3b82f6; font-size:11px;">▼</span>' +
-              '<span>' + escapeHTML(d1) + '</span>' +
-            '</div>' +
-            '<div class="tree-d1-body" style="padding-left:14px; border-left:2px solid #e2e8f0; margin-left:5px;">';
+        function renderTrieNode(node, depthLevel, isRoot) {
+          let html = "";
+          const childKeys = Object.keys(node).filter((k) => k !== "_features");
+          const indent = isRoot ? "" : "padding-left:14px; border-left:2px solid #e2e8f0; margin-left:5px;";
+          const color = depthColors[Math.min(depthLevel - 1, depthColors.length - 1)];
 
-          Object.keys(treeMap[d1]).forEach((d2) => {
-            treeHtml += '<div class="tree-d2-group" style="margin-top:6px; margin-bottom:6px;">' +
-              '<div class="tree-d2-header" style="font-size:12.5px; font-weight:600; color:#475569; display:flex; align-items:center; gap:6px; padding:2px 0;">' +
-                '<span style="color:#94a3b8; font-size:11px;">└</span>' +
-                '<span>' + escapeHTML(d2) + '</span>' +
-              '</div>' +
-              '<div class="tree-d2-items" style="padding-left:14px; margin-top:2px;">';
+          childKeys.forEach((key) => {
+            const child = node[key];
+            const childFeatures = getAllFeatures(child);
+            const childChildKeys = Object.keys(child).filter((k) => k !== "_features");
 
-            if (!treeMap[d1][d2].length) {
-              treeHtml += '<div style="font-size:11.5px; color:#94a3b8; font-style:italic; padding:4px 8px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:6px; margin:3px 0;">(등록된 기능 없음 - 아래 목록에서 기능의 [수정]을 통해 지정 가능)</div>';
-            } else {
-              treeMap[d1][d2].forEach((f) => {
-                treeHtml += '<div class="tree-feature-node" data-feature-id="' + escapeHTML(f.id) + '" style="display:flex; align-items:center; justify-content:space-between; padding:5px 10px; margin:4px 0; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; cursor:pointer; transition:all 0.15s ease;" title="' + escapeHTML(f.id) + ' 클릭 시 3.2 기능 목록 행 선택 및 이동">' +
-                  '<div style="display:flex; align-items:center; gap:8px; min-width:0;">' +
-                    '<span style="font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; padding:1px 6px; border-radius:4px; flex-shrink:0;">' + escapeHTML(f.id) + '</span>' +
-                    '<span class="tree-node-name" style="font-size:12.5px; font-weight:600; color:#334155; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHTML(f.name) + '</span>' +
-                  '</div>' +
-                  '<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;" onclick="event.stopPropagation();">' +
-                    '<span style="font-size:11px; color:#64748b; background:#f1f5f9; padding:2px 6px; border-radius:4px;">분류: ' + escapeHTML(f.depth1 || "미지정") + ' &gt; ' + escapeHTML(f.depth2 || "미지정") + '</span>' +
-                    '<button type="button" class="btn-edit-depth" data-feature-id="' + escapeHTML(f.id) + '" data-d1="' + escapeHTML(f.depth1 || "") + '" data-d2="' + escapeHTML(f.depth2 || "") + '" style="cursor:pointer; padding:2px 8px; font-size:11px; font-weight:600; color:#475569; background:#ffffff; border:1px solid #cbd5e1; border-radius:4px; transition:all 0.15s ease;" title="Depth 분류 수정">수정</button>' +
-                  '</div>' +
-                '</div>';
+            html += '<div class="tree-depth-group" style="margin-bottom:' + (depthLevel === 1 ? "12" : "6") + 'px;">';
+            html += '<div class="tree-depth-header" data-depth-level="' + depthLevel + '" style="font-size:' + Math.max(11.5, 13.5 - depthLevel * 0.5) + 'px; font-weight:' + (depthLevel === 1 ? "700" : "600") + '; color:#1e293b; display:flex; align-items:center; gap:6px; padding:' + (depthLevel === 1 ? "5px 0" : "2px 0") + ';">';
+            html += '<span style="color:' + color + '; font-size:11px;">' + (depthLevel === 1 ? "▼" : "└") + '</span>';
+            html += '<span>' + escapeHTML(key) + '</span>';
+            html += '<span style="font-size:10.5px; color:#94a3b8; font-weight:400; margin-left:2px;">(' + childFeatures.length + '개)</span>';
+            html += '</div>';
+            html += '<div class="tree-depth-body" style="' + (depthLevel > 0 ? "padding-left:14px; border-left:2px solid #e2e8f0; margin-left:5px;" : "") + '">';
+
+            // 직속 기능 노드 렌더링
+            if (child._features && child._features.length) {
+              child._features.forEach((f) => {
+                const dp = f._depthPath || [];
+                html += renderFeatureNode(f, dp);
               });
             }
 
-            treeHtml += '</div></div>';
+            // 하위 depth 재귀
+            if (childChildKeys.length) {
+              html += renderTrieNode(child, depthLevel + 1, false);
+            }
+
+            html += '</div>';
+            html += '</div>';
           });
 
-          treeHtml += '</div></div>';
-        });
+          return html;
+        }
 
-        // 3.1 기능 구조 상단 [Depth 추가] / [Depth 삭제] 툴바 (분류 미지정 그룹 바로 위에 배치)
+        function getAllFeatures(node) {
+          const result = [...(node._features || [])];
+          Object.keys(node).filter((k) => k !== "_features").forEach((k) => {
+            result.push(...getAllFeatures(node[k]));
+          });
+          return result;
+        }
+
+        function renderFeatureNode(f, depthPath) {
+          const pathLabel = depthPath.join(" > ");
+          const depthCount = depthPath.length;
+          return '<div class="tree-feature-node" data-feature-id="' + escapeHTML(f.id) + '" style="display:flex; align-items:center; justify-content:space-between; padding:5px 10px; margin:4px 0; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; cursor:pointer; transition:all 0.15s ease;" title="' + escapeHTML(f.id) + ' 클릭 시 3.2 기능 목록 행 선택 및 이동">' +
+            '<div style="display:flex; align-items:center; gap:8px; min-width:0;">' +
+              '<span style="font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; padding:1px 6px; border-radius:4px; flex-shrink:0;">' + escapeHTML(f.id) + '</span>' +
+              '<span class="tree-node-name" style="font-size:12.5px; font-weight:600; color:#334155; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHTML(f.name) + '</span>' +
+            '</div>' +
+            '<div style="display:flex; align-items:center; gap:5px; flex-shrink:0;" onclick="event.stopPropagation();">' +
+              '<span style="font-size:10.5px; color:#64748b; background:#f1f5f9; padding:1px 6px; border-radius:4px; white-space:nowrap;">D' + depthCount + ': ' + escapeHTML(pathLabel) + '</span>' +
+              '<button type="button" class="btn-edit-depth" data-feature-id="' + escapeHTML(f.id) + '" data-depth-path="' + escapeHTML(JSON.stringify(depthPath)) + '" style="cursor:pointer; padding:2px 8px; font-size:11px; font-weight:600; color:#475569; background:#ffffff; border:1px solid #cbd5e1; border-radius:4px; transition:all 0.15s ease;" title="Depth 분류 수정">수정</button>' +
+            '</div>' +
+          '</div>';
+        }
+
+        const treeHtml = renderTrieNode(trie, 1, true);
+
+        // 선택된 기능 안내 텍스트
+        const selFidLabel = selectedFeatureId
+          ? '<span style="font-size:11.5px; color:#2563eb; font-weight:600; background:#eff6ff; padding:1px 8px; border-radius:4px;">선택: ' + escapeHTML(selectedFeatureId) + '</span>'
+          : '<span style="font-size:11.5px; color:#94a3b8;">기능 행을 클릭하면 Depth 추가/삭제 대상이 됩니다</span>';
+
+        // 3.1 기능 구조 상단 툴바 (선택된 기능에 Depth 추가/삭제)
         const treeToolbarHtml = '<div class="tree-actions-toolbar" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid #e2e8f0;">' +
           '<div style="display:flex; align-items:center; gap:6px;">' +
-            '<span style="font-size:12px; font-weight:700; color:#475569; margin-right:2px;">분류(Depth) 관리:</span>' +
-            '<button type="button" class="btn-tree-add-depth" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:4px 10px; font-size:12px; font-weight:600; line-height:1.4; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; transition:all 0.15s ease;" title="새 Depth 1 / Depth 2 계층 분류 추가">' +
+            '<button type="button" class="btn-tree-add-depth" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:4px 10px; font-size:12px; font-weight:600; line-height:1.4; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; transition:all 0.15s ease;" title="선택된 기능의 Depth 계층 단계 추가">' +
               iconPlus + '<span>Depth 추가</span>' +
             '</button>' +
-            '<button type="button" class="btn-tree-del-depth" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:4px 10px; font-size:12px; font-weight:600; line-height:1.4; color:#dc2626; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; transition:all 0.15s ease;" title="기존 Depth 분류 삭제">' +
+            '<button type="button" class="btn-tree-del-depth" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:4px 10px; font-size:12px; font-weight:600; line-height:1.4; color:#dc2626; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; transition:all 0.15s ease;" title="선택된 기능의 마지막 Depth 계층 단계 제거">' +
               iconMinus + '<span>Depth 삭제</span>' +
             '</button>' +
           '</div>' +
-          '<span style="font-size:11.5px; color:#94a3b8;">* 기능 추가 및 삭제는 3.2 기능 목록의 버튼을 사용해주세요.</span>' +
+          selFidLabel +
         '</div>';
 
         const isBodyHidden = sec3StructureBox.querySelector(".func-tree-body")?.style.display === "none";
-        sec3StructureBox.innerHTML = '<div class="func-tree-header" style="display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:#f8fafc; cursor:pointer; user-select:none; border-bottom:1px solid #e2e8f0;">' +
-          '<div style="display:flex; align-items:center; gap:8px;">' +
-            '<span class="tree-arrow-svg" style="display:inline-flex; align-items:center; color:#475569; transition:transform 0.2s ease; ' + (isBodyHidden ? 'transform:rotate(-90deg);' : '') + '">' + iconChevron + '</span>' +
-            '<span style="font-size:14px; font-weight:700; color:#1e293b;">3.1 기능 구조</span>' +
-            '<span style="font-size:12px; color:#64748b; font-weight:normal;">(Depth 1 → Depth 2 계층 분류)</span>' +
+        sec3StructureBox.innerHTML =
+          '<div class="func-tree-header" style="display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:#f8fafc; cursor:pointer; user-select:none; border-bottom:1px solid #e2e8f0;">' +
+            '<div style="display:flex; align-items:center; gap:8px;">' +
+              '<span class="tree-arrow-svg" style="display:inline-flex; align-items:center; color:#475569; transition:transform 0.2s ease; ' + (isBodyHidden ? 'transform:rotate(-90deg);' : '') + '">' + iconChevron + '</span>' +
+              '<span style="font-size:14px; font-weight:700; color:#1e293b;">3.1 기능 구조</span>' +
+              '<span style="font-size:12px; color:#64748b; font-weight:normal;">(n단계 Depth 계층 분류)</span>' +
+            '</div>' +
+            '<button type="button" class="btn-toggle-tree-panel" style="font-size:11.5px; font-weight:600; color:#475569; background:#ffffff; border:1px solid #cbd5e1; padding:3px 9px; border-radius:6px; cursor:pointer;">' +
+              (isBodyHidden ? '펼치기' : '접기') +
+            '</button>' +
           '</div>' +
-          '<button type="button" class="btn-toggle-tree-panel" style="font-size:11.5px; font-weight:600; color:#475569; background:#ffffff; border:1px solid #cbd5e1; padding:3px 9px; border-radius:6px; cursor:pointer;">' +
-            (isBodyHidden ? '펼치기' : '접기') +
-          '</button>' +
-        '</div>' +
-        '<div class="func-tree-body" style="padding:14px 18px; ' + (isBodyHidden ? 'display:none;' : 'display:block;') + '">' +
-          treeToolbarHtml +
-          (treeHtml || '<p style="color:#94a3b8; font-size:12.5px; margin:0;">등록된 기능 구조가 없습니다.</p>') +
-        '</div>';
+          '<div class="func-tree-body" style="padding:14px 18px; ' + (isBodyHidden ? 'display:none;' : 'display:block;') + '">' +
+            treeToolbarHtml +
+            (treeHtml || '<p style="color:#94a3b8; font-size:12.5px; margin:0;">등록된 기능 구조가 없습니다.</p>') +
+          '</div>';
 
-        // 3.1 전체 접기/펼치기 이벤트 바인딩 (요구사항 12번)
+        // 전체 접기/펼치기
         const hdr = sec3StructureBox.querySelector(".func-tree-header");
         if (hdr) {
           hdr.onclick = () => {
@@ -1911,7 +1982,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           };
         }
 
-        // 3.1 기능 노드 클릭 시: 3.2 기능 목록 해당 행 선택 및 스크롤 이동 (요구사항 13번)
+        // 기능 노드 클릭 → 3.2 해당 행 선택 및 스크롤
         sec3StructureBox.querySelectorAll(".tree-feature-node").forEach((node) => {
           node.onmouseenter = () => { node.style.background = "#eff6ff"; node.style.borderColor = "#93c5fd"; };
           node.onmouseleave = () => { node.style.background = "#ffffff"; node.style.borderColor = "#e2e8f0"; };
@@ -1920,18 +1991,16 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             e.stopPropagation();
             const fid = node.getAttribute("data-feature-id");
             if (!fid) return;
-
             updateFeatureSelection(fid);
-
             const rows = Array.from(tbody.querySelectorAll("tr"));
             const targetRow = rows.find((r) => r.querySelector("td")?.innerText?.trim() === fid);
-            if (targetRow) {
-              targetRow.scrollIntoView({ behavior: "smooth", block: "center" });
-            }
+            if (targetRow) targetRow.scrollIntoView({ behavior: "smooth", block: "center" });
+            // 선택 후 툴바 안내 텍스트 갱신
+            syncSec3StructureTree();
           };
         });
 
-        // [Depth 추가] 버튼 클릭 이벤트 바인딩
+        // [Depth 추가] 버튼: 선택된 기능의 depthPath에 새 단계 추가
         const btnAddDepth = sec3StructureBox.querySelector(".btn-tree-add-depth");
         if (btnAddDepth) {
           btnAddDepth.onmouseenter = () => { btnAddDepth.style.background = "#dbeafe"; };
@@ -1939,26 +2008,37 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           btnAddDepth.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const newD1 = window.prompt("추가할 Depth 1 (대분류) 명을 입력해주세요:\n(예: 문서 작성, 직무별 검토, 관리자 설정 등)");
-            if (newD1 === null || !newD1.trim()) return;
 
-            const newD2 = window.prompt(`[${newD1.trim()}] 아래에 추가할 Depth 2 (중분류) 명을 입력해주세요:\n(예: AI 문서, 관점별 검토, 기본 정보 등)`);
-            if (newD2 === null || !newD2.trim()) return;
-
-            const d1Val = newD1.trim();
-            const d2Val = newD2.trim();
-
-            const exists = customDepths.some((cd) => cd.d1 === d1Val && cd.d2 === d2Val);
-            if (!exists) {
-              customDepths.push({ d1: d1Val, d2: d2Val });
+            if (!selectedFeatureId) {
+              alert("먼저 3.1 기능 구조 또는 3.2 기능 목록에서 대상 기능을 선택해주세요.");
+              return;
             }
+
+            const rows = Array.from(tbody.querySelectorAll("tr"));
+            const targetRow = rows.find((r) => r.querySelector("td")?.innerText?.trim() === selectedFeatureId);
+            if (!targetRow) return;
+
+            const currentPath = getDepthPath(targetRow);
+            const currentPathStr = currentPath.length ? currentPath.join(" > ") : "(없음)";
+            const nextLevel = currentPath.length + 1;
+
+            const newDepth = window.prompt(
+              `[현재 ${selectedFeatureId}의 Depth 경로]
+${currentPathStr}
+
+추가할 Depth ${nextLevel} 단계 이름을 입력해주세요:`
+            );
+            if (newDepth === null || !newDepth.trim()) return;
+
+            const newPath = [...currentPath, newDepth.trim()];
+            setDepthPath(targetRow, newPath);
 
             syncSec3StructureTree();
             syncTableChanges();
           };
         }
 
-        // [Depth 삭제] 버튼 클릭 이벤트 바인딩
+        // [Depth 삭제] 버튼: 선택된 기능의 depthPath 마지막 단계 제거 (최소 1단계 유지)
         const btnDelDepth = sec3StructureBox.querySelector(".btn-tree-del-depth");
         if (btnDelDepth) {
           btnDelDepth.onmouseenter = () => { btnDelDepth.style.background = "#fee2e2"; };
@@ -1967,81 +2047,58 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             e.preventDefault();
             e.stopPropagation();
 
-            const availableDepths = [];
-            Object.keys(treeMap).forEach((d1) => {
-              if (d1 === "분류 미지정") return;
-              Object.keys(treeMap[d1]).forEach((d2) => {
-                availableDepths.push(`${d1} > ${d2}`);
-              });
-            });
-
-            if (!availableDepths.length) {
-              alert("삭제할 수 있는 Depth 분류가 없습니다.");
+            if (!selectedFeatureId) {
+              alert("먼저 3.1 기능 구조 또는 3.2 기능 목록에서 대상 기능을 선택해주세요.");
               return;
             }
 
-            const promptMsg = "삭제할 Depth의 번호를 입력해주세요:\n\n" +
-              availableDepths.map((d, i) => `${i + 1}. ${d}`).join("\n") +
-              "\n\n※ 해당 Depth에 속한 기능은 '분류 미지정'으로 안전하게 이동됩니다.";
-
-            const inputIdx = window.prompt(promptMsg, "1");
-            if (inputIdx === null) return;
-
-            const chosenIdx = parseInt(inputIdx.trim(), 10) - 1;
-            if (isNaN(chosenIdx) || chosenIdx < 0 || chosenIdx >= availableDepths.length) {
-              alert("올바른 번호를 입력해주세요.");
-              return;
-            }
-
-            const [targetD1, targetD2] = availableDepths[chosenIdx].split(" > ").map((s) => s.trim());
-
-            if (!window.confirm(`[${targetD1} > ${targetD2}] 분류를 삭제하시겠습니까?\n해당 분류의 모든 기능은 '분류 미지정'으로 안전하게 변경됩니다.`)) {
-              return;
-            }
-
-            // 해당 Depth를 사용하는 기능들의 dataset을 "분류 미지정" / "기타"로 이동
             const rows = Array.from(tbody.querySelectorAll("tr"));
-            rows.forEach((tr) => {
-              const d1 = tr.dataset.depth1 || tr.getAttribute("data-depth1") || "";
-              const d2 = tr.dataset.depth2 || tr.getAttribute("data-depth2") || "";
-              if (d1 === targetD1 && d2 === targetD2) {
-                tr.dataset.depth1 = "분류 미지정";
-                tr.dataset.depth2 = "기타";
-                tr.setAttribute("data-depth1", "분류 미지정");
-                tr.setAttribute("data-depth2", "기타");
-              }
-            });
+            const targetRow = rows.find((r) => r.querySelector("td")?.innerText?.trim() === selectedFeatureId);
+            if (!targetRow) return;
 
-            // customDepths에서 제거
-            customDepths = customDepths.filter((cd) => !(cd.d1 === targetD1 && cd.d2 === targetD2));
+            const currentPath = getDepthPath(targetRow);
+            if (currentPath.length <= 1) {
+              alert("Depth는 최소 1단계가 유지되어야 합니다.\n마지막 단계는 삭제할 수 없습니다.");
+              return;
+            }
+
+            const removedDepth = currentPath[currentPath.length - 1];
+            if (!window.confirm(`[${selectedFeatureId}]의 마지막 Depth 단계 "${removedDepth}" 를 삭제하시겠습니까?\n(현재 경로: ${currentPath.join(" > ")})`)) {
+              return;
+            }
+
+            const newPath = currentPath.slice(0, -1);
+            setDepthPath(targetRow, newPath);
 
             syncSec3StructureTree();
             syncTableChanges();
           };
         }
 
-        // 3.1 Depth 분류 수정 버튼 클릭 이벤트 바인딩 (요구사항 5, 7번)
+        // 기능 노드의 [수정] 버튼: 개별 기능의 depthPath를 단계별로 직접 수정
         sec3StructureBox.querySelectorAll(".btn-edit-depth").forEach((btn) => {
           btn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
             const fid = btn.getAttribute("data-feature-id");
-            const currD1 = btn.getAttribute("data-d1") || "";
-            const currD2 = btn.getAttribute("data-d2") || "";
+            let currPath = [];
+            try { currPath = JSON.parse(btn.getAttribute("data-depth-path") || "[]"); } catch (ex) {}
 
-            const newD1 = window.prompt(`[${fid}] Depth 1 (대분류)를 입력해주세요:`, currD1);
-            if (newD1 === null) return;
-            const newD2 = window.prompt(`[${fid}] Depth 2 (중분류)를 입력해주세요:`, currD2);
-            if (newD2 === null) return;
+            const newPathStr = window.prompt(
+              `[${fid}] Depth 경로를 " > " 구분자로 입력해주세요:\n(현재: ${currPath.join(" > ") || "없음"}\n예시: 문서 작성 > AI 문서 > 세부 기능)`,
+              currPath.join(" > ")
+            );
+            if (newPathStr === null) return;
+
+            const newPath = newPathStr.split(">").map((s) => s.trim()).filter(Boolean);
+            if (!newPath.length) {
+              alert("최소 1단계 이상의 Depth가 필요합니다.");
+              return;
+            }
 
             const rows = Array.from(tbody.querySelectorAll("tr"));
             const targetRow = rows.find((r) => r.querySelector("td")?.innerText?.trim() === fid);
-            if (targetRow) {
-              targetRow.dataset.depth1 = newD1.trim();
-              targetRow.dataset.depth2 = newD2.trim();
-              targetRow.setAttribute("data-depth1", newD1.trim());
-              targetRow.setAttribute("data-depth2", newD2.trim());
-            }
+            if (targetRow) setDepthPath(targetRow, newPath);
 
             syncSec3StructureTree();
             syncTableChanges();
@@ -2288,7 +2345,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const screen = cells[colMap.screen]?.innerText.trim() || "내용을 입력해주세요";
           const depth1 = r.dataset.depth1 || r.getAttribute("data-depth1") || "";
           const depth2 = r.dataset.depth2 || r.getAttribute("data-depth2") || "";
-          return { id, name, desc, priority, deps, screen, depth1, depth2, row: r, index: seqIdx };
+          let depthPath = [];
+          try {
+            const raw = r.getAttribute("data-depth-path");
+            if (raw) depthPath = JSON.parse(raw);
+          } catch (ex) {}
+          if (!depthPath.length && depth1) { depthPath = depth2 ? [depth1, depth2] : [depth1]; }
+          return { id, name, desc, priority, deps, screen, depth1, depth2, depthPath, row: r, index: seqIdx };
         });
       }
 
@@ -2911,6 +2974,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         newTr.dataset.depth2 = "기타";
         newTr.setAttribute("data-depth1", "분류 미지정");
         newTr.setAttribute("data-depth2", "기타");
+        newTr.setAttribute("data-depth-path", JSON.stringify(["분류 미지정"]));
         for (let i = 0; i < colCount; i++) {
           const td = document.createElement("td");
           td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
