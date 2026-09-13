@@ -1722,26 +1722,60 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
       if (!table || !tableWrapper) return;
 
-      // 툴바 중복 생성 방지
-      let toolbar = tableWrapper.parentElement?.querySelector(".func-table-toolbar") || tableWrapper.querySelector(".func-table-toolbar");
-      if (!toolbar) {
-        toolbar = document.createElement("div");
-        toolbar.className = "func-table-toolbar";
-        toolbar.setAttribute("contenteditable", "false");
-        toolbar.style.cssText = "display:flex; align-items:center; gap:8px; margin:10px 0 8px; user-select:none;";
-        toolbar.innerHTML = `
-          <span style="font-size:12.5px; font-weight:700; color:#3b5175; display:inline-flex; align-items:center; gap:4px;">
-            <span>📋</span><span>기능 목록 편집:</span>
-          </span>
-          <button type="button" class="btn-table-add-row" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:5px 12px; font-size:12px; font-weight:600; color:#1a56db; background:#f0f7ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
-            <span style="font-size:13px; font-weight:bold;">➕</span><span>행추가</span>
-          </button>
-          <button type="button" class="btn-table-add-col" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:5px 12px; font-size:12px; font-weight:600; color:#1a56db; background:#f0f7ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
-            <span style="font-size:13px; font-weight:bold;">➕</span><span>열추가</span>
-          </button>
-        `;
-        tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
+      const thead = table.querySelector("thead");
+      const tbody = table.querySelector("tbody") || table;
+
+      // 실행 취소(되돌리기) 히스토리 관리
+      let historyStack = [];
+      function pushHistory() {
+        const hHtml = thead ? thead.innerHTML : "";
+        const bHtml = tbody ? tbody.innerHTML : "";
+        historyStack.push({ thead: hHtml, tbody: bHtml });
+        if (historyStack.length > 20) historyStack.shift();
       }
+
+      // 글자 크기와 동일한(13px) 미니멀 인라인 SVG 아이콘 정의 (튀지 않고 자연스러운 선형 스타일)
+      const iconPlus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+      const iconMinus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+      const iconUndo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>`;
+
+      // 툴바 렌더링 및 중복 생성 방지
+      let toolbar = tableWrapper.parentElement?.querySelector(".func-table-toolbar") || tableWrapper.querySelector(".func-table-toolbar");
+      if (toolbar) toolbar.remove();
+
+      toolbar = document.createElement("div");
+      toolbar.className = "func-table-toolbar";
+      toolbar.setAttribute("contenteditable", "false");
+      toolbar.style.cssText = "display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:10px 0 10px; user-select:none;";
+
+      const btnStyle = "cursor:pointer; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; font-size:12px; font-weight:600; line-height:1.4; color:#475569; background:#ffffff; border:1px solid #dce3ee; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.03); transition:all 0.15s ease;";
+
+      toolbar.innerHTML = `
+        <span style="font-size:12px; font-weight:700; color:#5a6882; margin-right:2px;">기능 목록 편집:</span>
+        <button type="button" class="btn-table-add-row" style="${btnStyle}">
+          ${iconPlus}<span>행 추가</span>
+        </button>
+        <button type="button" class="btn-table-del-row" style="${btnStyle}">
+          ${iconMinus}<span>행 삭제</span>
+        </button>
+        <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
+        <button type="button" class="btn-table-add-col" style="${btnStyle}">
+          ${iconPlus}<span>열 추가</span>
+        </button>
+        <button type="button" class="btn-table-del-col" style="${btnStyle}">
+          ${iconMinus}<span>열 삭제</span>
+        </button>
+        <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
+        <button type="button" class="btn-table-undo" style="${btnStyle}" title="직전 표 편집 취소">
+          ${iconUndo}<span>되돌리기</span>
+        </button>
+      `;
+      tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
+
+      toolbar.querySelectorAll("button").forEach(btn => {
+        btn.onmouseenter = () => { btn.style.background = "#f8fafc"; btn.style.borderColor = "#cbd5e1"; btn.style.color = "#1e293b"; };
+        btn.onmouseleave = () => { btn.style.background = "#ffffff"; btn.style.borderColor = "#dce3ee"; btn.style.color = "#475569"; };
+      });
 
       function syncTableChanges() {
         notifyDocSave("saving");
@@ -1775,71 +1809,111 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }, 300);
       }
 
-      const btnAddRow = toolbar.querySelector(".btn-table-add-row");
-      const btnAddCol = toolbar.querySelector(".btn-table-add-col");
+      // 1. 행 추가
+      toolbar.querySelector(".btn-table-add-row")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pushHistory();
 
-      if (btnAddRow && !btnAddRow.dataset.bound) {
-        btnAddRow.dataset.bound = "true";
-        btnAddRow.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        const colCount = thead ? thead.querySelectorAll("th, td").length : (table.querySelector("tr")?.children.length || 9);
+        const existingRows = tbody.querySelectorAll("tr");
+        const nextIndex = existingRows.length + 1;
+        const newId = `FR-${String(nextIndex).padStart(3, "0")}`;
 
-          const tbody = table.querySelector("tbody") || table;
-          const thead = table.querySelector("thead");
-          const colCount = thead ? thead.querySelectorAll("th, td").length : (table.querySelector("tr")?.children.length || 9);
+        const newTr = document.createElement("tr");
+        for (let i = 0; i < colCount; i++) {
+          const td = document.createElement("td");
+          td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
+          td.textContent = (i === 0) ? newId : "내용을 입력해주세요";
+          newTr.appendChild(td);
+        }
+        tbody.appendChild(newTr);
 
-          const existingRows = tbody.querySelectorAll("tr");
-          const nextIndex = existingRows.length + 1;
-          const newId = `FR-${String(nextIndex).padStart(3, "0")}`;
+        if (newTr.children[1]) {
+          newTr.children[1].focus();
+        }
 
-          const newTr = document.createElement("tr");
-          for (let i = 0; i < colCount; i++) {
-            const td = document.createElement("td");
-            td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
-            td.textContent = (i === 0) ? newId : "내용을 입력해주세요";
-            newTr.appendChild(td);
-          }
-          tbody.appendChild(newTr);
+        syncTableChanges();
+      });
 
-          if (newTr.children[1]) {
-            newTr.children[1].focus();
-          }
+      // 2. 행 삭제
+      toolbar.querySelector(".btn-table-del-row")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const rows = tbody.querySelectorAll("tr");
+        if (rows.length <= 1) {
+          alert("기능 목록에는 최소 한 개의 행이 유지되어야 합니다.");
+          return;
+        }
+        pushHistory();
+        tbody.lastElementChild?.remove();
+        syncTableChanges();
+      });
 
-          syncTableChanges();
+      // 3. 열 추가
+      toolbar.querySelector(".btn-table-add-col")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const colName = window.prompt("추가할 새 열(항목)의 이름을 입력해주세요:", "새 항목");
+        if (colName === null) return;
+        const safeColName = colName.trim() || "새 항목";
+
+        pushHistory();
+
+        const theadTr = thead ? thead.querySelector("tr") : table.querySelector("tr");
+        if (theadTr) {
+          const th = document.createElement("th");
+          th.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;";
+          th.textContent = safeColName;
+          theadTr.appendChild(th);
+        }
+
+        const rows = tbody.querySelectorAll("tr");
+        rows.forEach((row) => {
+          if (row === theadTr) return;
+          const td = document.createElement("td");
+          td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
+          td.textContent = "내용을 입력해주세요";
+          row.appendChild(td);
         });
-      }
 
-      if (btnAddCol && !btnAddCol.dataset.bound) {
-        btnAddCol.dataset.bound = "true";
-        btnAddCol.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        syncTableChanges();
+      });
 
-          const colName = window.prompt("추가할 새 열(항목)의 이름을 입력해주세요:", "새 항목");
-          if (colName === null) return;
-          const safeColName = colName.trim() || "새 항목";
-
-          const theadTr = table.querySelector("thead tr") || table.querySelector("tr");
-          if (theadTr) {
-            const th = document.createElement("th");
-            th.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;";
-            th.textContent = safeColName;
-            theadTr.appendChild(th);
-          }
-
-          const tbody = table.querySelector("tbody") || table;
-          const rows = tbody.querySelectorAll("tr");
-          rows.forEach((row) => {
-            if (row === theadTr) return;
-            const td = document.createElement("td");
-            td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
-            td.textContent = "내용을 입력해주세요";
-            row.appendChild(td);
-          });
-
-          syncTableChanges();
+      // 4. 열 삭제
+      toolbar.querySelector(".btn-table-del-col")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const theadTr = thead ? thead.querySelector("tr") : table.querySelector("tr");
+        const headerCells = theadTr ? theadTr.querySelectorAll("th, td") : [];
+        if (headerCells.length <= 9) {
+          alert("기본 기능 목록 열(9개)은 삭제할 수 없습니다. 추가한 열만 삭제 가능합니다.");
+          return;
+        }
+        pushHistory();
+        theadTr.lastElementChild?.remove();
+        const rows = tbody.querySelectorAll("tr");
+        rows.forEach((row) => {
+          if (row === theadTr) return;
+          row.lastElementChild?.remove();
         });
-      }
+        syncTableChanges();
+      });
+
+      // 5. 되돌리기 (실행 취소)
+      toolbar.querySelector(".btn-table-undo")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!historyStack.length) {
+          alert("되돌릴 이전 편집 내역이 없습니다.");
+          return;
+        }
+        const prev = historyStack.pop();
+        if (thead && prev.thead) thead.innerHTML = prev.thead;
+        if (tbody && prev.tbody) tbody.innerHTML = prev.tbody;
+        syncTableChanges();
+      });
     }
 
     // C. 마크다운 소스 편집기 토글 & 적용 리스너
