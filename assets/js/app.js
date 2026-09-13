@@ -3317,6 +3317,60 @@ ${currentPathStr}
         btnAdd.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
+
+          if (toolbarClass === "sec7-row-toolbar") {
+            let fileInput = document.getElementById("sec7FileInput");
+            if (!fileInput) {
+              fileInput = document.createElement("input");
+              fileInput.id = "sec7FileInput";
+              fileInput.type = "file";
+              fileInput.accept = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md";
+              fileInput.style.display = "none";
+              document.body.appendChild(fileInput);
+            }
+
+            const handleFileSelect = (evt) => {
+              fileInput.removeEventListener("change", handleFileSelect);
+              const files = evt.target.files;
+              if (!files || files.length === 0) {
+                fileInput.value = "";
+                return;
+              }
+
+              const file = files[0];
+              const fileName = file.name || "참조_문서";
+              fileInput.value = "";
+
+              const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
+              const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 3;
+
+              const cells = [];
+              for (let i = 0; i < colCount; i++) {
+                if (i === 0) cells.push(fileName);
+                else if (i === colCount - 1) cells.push("첨부 파일");
+                else cells.push("내용을 입력해주세요");
+              }
+
+              const newTr = document.createElement("tr");
+              cells.forEach((text) => {
+                const td = document.createElement("td");
+                td.style.cssText = "padding:8px 12px; border:1px solid #e1e8f5;";
+                td.setAttribute("contenteditable", "true");
+                td.style.cursor = "text";
+                td.textContent = text;
+                newTr.appendChild(td);
+              });
+              tbody.appendChild(newTr);
+              newTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            };
+
+            fileInput.removeEventListener("change", handleFileSelect);
+            fileInput.addEventListener("change", handleFileSelect);
+            fileInput.value = "";
+            fileInput.click();
+            return;
+          }
+
           const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
           const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 1;
           const cellTexts = newRowFn(colCount, tbody);
