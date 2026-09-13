@@ -1751,16 +1751,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const iconPlus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
       const iconMinus = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
       const iconUndo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>`;
+      const iconRedo = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
       const iconChevron = `<svg class="chevron-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; transition:transform 0.2s ease;"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
 
-      // 실행 취소(되돌리기) 히스토리 관리
+      // 실행 취소(Undo) / 다시 실행(Redo) 히스토리 관리
       let historyStack = [];
+      let redoStack = [];
+      function getCurrentSnapshot() {
+        return {
+          thead: thead ? thead.innerHTML : "",
+          tbody: tbody ? tbody.innerHTML : "",
+          s4: sec4Container ? sec4Container.innerHTML : ""
+        };
+      }
       function pushHistory() {
-        const hHtml = thead ? thead.innerHTML : "";
-        const bHtml = tbody ? tbody.innerHTML : "";
-        const s4Html = sec4Container ? sec4Container.innerHTML : "";
-        historyStack.push({ thead: hHtml, tbody: bHtml, s4: s4Html });
+        historyStack.push(getCurrentSnapshot());
         if (historyStack.length > 20) historyStack.shift();
+        redoStack = [];
       }
 
       // 순차 기능 ID 자동 계산 (기존 FR-xxx 중 최대 번호 + 1, 중복 방지)
@@ -2193,18 +2200,14 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           ${iconPlus}<span>기능 추가</span>
         </button>
         <button type="button" class="btn-table-del-row" style="${btnStyle}">
-          ${iconMinus}<span>행 삭제</span>
+          ${iconMinus}<span>기능 삭제</span>
         </button>
         <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
-        <button type="button" class="btn-table-add-col" style="${btnStyle}">
-          ${iconPlus}<span>열 추가</span>
+        <button type="button" class="btn-table-undo" style="${btnStyle}" title="실행 취소 (이전 편집 상태로 되돌리기)">
+          ${iconUndo}<span>↶ 실행 취소</span>
         </button>
-        <button type="button" class="btn-table-del-col" style="${btnStyle}">
-          ${iconMinus}<span>열 삭제</span>
-        </button>
-        <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
-        <button type="button" class="btn-table-undo" style="${btnStyle}" title="직전 편집 상태로 되돌리기">
-          ${iconUndo}<span>되돌리기</span>
+        <button type="button" class="btn-table-redo" style="${btnStyle}" title="다시 실행 (취소한 편집 다시 적용)">
+          ${iconRedo}<span>↷ 다시 실행</span>
         </button>
       `;
       tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
@@ -2340,71 +2343,45 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         syncTableChanges();
       });
 
-      // 3. 열 추가
-      toolbar.querySelector(".btn-table-add-col")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const colName = window.prompt("추가할 새 열(항목)의 이름을 입력해주세요:", "새 항목");
-        if (colName === null) return;
-        const safeColName = colName.trim() || "새 항목";
-
-        pushHistory();
-
-        const theadTr = thead ? thead.querySelector("tr") : table.querySelector("tr");
-        if (theadTr) {
-          const th = document.createElement("th");
-          th.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;";
-          th.textContent = safeColName;
-          theadTr.appendChild(th);
-        }
-
-        const rows = tbody.querySelectorAll("tr");
-        rows.forEach((row) => {
-          if (row === theadTr) return;
-          const td = document.createElement("td");
-          td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
-          td.textContent = "내용을 입력해주세요";
-          row.appendChild(td);
-        });
-
-        bindSec3Events();
-        syncTableChanges();
-      });
-
-      // 4. 열 삭제
-      toolbar.querySelector(".btn-table-del-col")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const theadTr = thead ? thead.querySelector("tr") : table.querySelector("tr");
-        const headerCells = theadTr ? theadTr.querySelectorAll("th, td") : [];
-        if (headerCells.length <= 9) {
-          alert("기본 기능 목록 열(9개)은 삭제할 수 없습니다. 추가한 열만 삭제 가능합니다.");
-          return;
-        }
-        pushHistory();
-        theadTr.lastElementChild?.remove();
-        const rows = tbody.querySelectorAll("tr");
-        rows.forEach((row) => {
-          if (row === theadTr) return;
-          row.lastElementChild?.remove();
-        });
-        bindSec3Events();
-        syncTableChanges();
-      });
-
-      // 5. 되돌리기 (실행 취소: 3장 표 및 4장 상세 블록 일괄 롤백)
+      // 3. 실행 취소 (Undo: 3장 표 및 4장 상세 블록 일괄 롤백)
       toolbar.querySelector(".btn-table-undo")?.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (!historyStack.length) {
-          alert("되돌릴 이전 편집 내역이 없습니다.");
+          alert("실행 취소할 이전 편집 내역이 없습니다.");
           return;
         }
+
+        redoStack.push(getCurrentSnapshot());
+        if (redoStack.length > 20) redoStack.shift();
+
         const prev = historyStack.pop();
         if (thead && prev.thead) thead.innerHTML = prev.thead;
         if (tbody && prev.tbody) tbody.innerHTML = prev.tbody;
         if (sec4Container && prev.s4) sec4Container.innerHTML = prev.s4;
+
+        bindSec4Events();
+        bindSec3Events();
+        syncSec9Dropdown();
+        syncTableChanges();
+      });
+
+      // 4. 다시 실행 (Redo: 취소했던 편집 다시 적용)
+      toolbar.querySelector(".btn-table-redo")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!redoStack.length) {
+          alert("다시 실행할 편집 내역이 없습니다.");
+          return;
+        }
+
+        historyStack.push(getCurrentSnapshot());
+        if (historyStack.length > 20) historyStack.shift();
+
+        const nextState = redoStack.pop();
+        if (thead && nextState.thead) thead.innerHTML = nextState.thead;
+        if (tbody && nextState.tbody) tbody.innerHTML = nextState.tbody;
+        if (sec4Container && nextState.s4) sec4Container.innerHTML = nextState.s4;
 
         bindSec4Events();
         bindSec3Events();
