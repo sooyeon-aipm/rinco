@@ -2167,7 +2167,7 @@ ${currentPathStr}
 
         // 3장 테이블 행 선택 시각적 스타일 갱신
         tbody.querySelectorAll("tr").forEach((r) => {
-          const rFid = r.querySelector("td")?.innerText?.trim() || "";
+          const rFid = (r.querySelector('[data-field="id"]') || r.querySelector("td"))?.innerText?.trim() || "";
           if (selectedFeatureId && rFid === selectedFeatureId) {
             r.classList.add("row-selected");
             r.style.background = "#eff6ff";
@@ -2217,7 +2217,7 @@ ${currentPathStr}
       function validateFeatureSelection() {
         if (!selectedFeatureId) return;
         const exists = Array.from(tbody.querySelectorAll("tr")).some(
-          (r) => r.querySelector("td")?.innerText?.trim() === selectedFeatureId
+          (r) => (r.querySelector('[data-field="id"]') || r.querySelector("td"))?.innerText?.trim() === selectedFeatureId
         );
         if (!exists) {
           updateFeatureSelection(null);
@@ -2276,17 +2276,51 @@ ${currentPathStr}
         const rows = Array.from(tbody.querySelectorAll("tr"));
         const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
 
-        // 1) 3장 행 및 셀에 속성 부여
+        // 1) 3장 행 및 셀에 속성 부여 + 기능 ID 자동 넘버링 + contenteditable 설정
         rows.forEach((r, idx) => {
           const seq = String(idx + 1);
+          const autoId = `FR-${String(idx + 1).padStart(3, "0")}`;
           r.setAttribute("data-feature-idx", seq);
           const cells = Array.from(r.querySelectorAll("td"));
-          if (cells[colMap.id]) cells[colMap.id].setAttribute("data-field", "id");
-          if (cells[colMap.name]) cells[colMap.name].setAttribute("data-field", "name");
-          if (cells[colMap.desc]) cells[colMap.desc].setAttribute("data-field", "desc");
-          if (cells[colMap.priority]) cells[colMap.priority].setAttribute("data-field", "priority");
-          if (cells[colMap.deps]) cells[colMap.deps].setAttribute("data-field", "deps");
-          if (cells[colMap.screen]) cells[colMap.screen].setAttribute("data-field", "screen");
+
+          // 기능 ID 셀: 비어있거나 placeholder이면 FR-00x 자동 설정
+          if (cells[colMap.id]) {
+            cells[colMap.id].setAttribute("data-field", "id");
+            const idText = cells[colMap.id].innerText.trim();
+            if (!idText || idText === "내용을 입력해주세요") {
+              cells[colMap.id].textContent = autoId;
+            }
+            // ID 셀은 읽기 전용으로 (자동 넘버링이므로)
+            cells[colMap.id].setAttribute("contenteditable", "false");
+            cells[colMap.id].style.cursor = "default";
+            cells[colMap.id].style.background = "#f8fafe";
+            cells[colMap.id].style.fontWeight = "700";
+            cells[colMap.id].style.color = "#2563eb";
+          }
+
+          // 나머지 셀: data-field 부여 + contenteditable="true" 로 직접 수정 허용
+          const editableCols = [
+            { idx: colMap.name, field: "name" },
+            { idx: colMap.desc, field: "desc" },
+            { idx: colMap.priority, field: "priority" },
+            { idx: colMap.deps, field: "deps" },
+            { idx: colMap.screen, field: "screen" },
+          ];
+          editableCols.forEach(({ idx: ci, field }) => {
+            if (cells[ci]) {
+              cells[ci].setAttribute("data-field", field);
+              cells[ci].setAttribute("contenteditable", "true");
+              cells[ci].style.cursor = "text";
+              // placeholder 스타일: 텍스트가 "내용을 입력해주세요"인 경우 흐리게
+              const txt = cells[ci].innerText.trim();
+              if (txt === "내용을 입력해주세요") {
+                cells[ci].style.color = "#94a3b8";
+              } else if (cells[ci].style.color === "rgb(148, 163, 184)") {
+                // 내용 입력 후 색상 원복
+                cells[ci].style.color = "";
+              }
+            }
+          });
         });
 
         // 2) 4장 블록 및 A. 기능 개요 표 셀에 속성 부여
@@ -2337,7 +2371,8 @@ ${currentPathStr}
         return rows.map((r, idx) => {
           const seqIdx = idx + 1;
           const cells = Array.from(r.querySelectorAll("td"));
-          const id = cells[colMap.id]?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
+          const rawId = cells[colMap.id]?.innerText.trim() || "";
+          const id = (!rawId || rawId === "내용을 입력해주세요") ? `FR-${String(seqIdx).padStart(3, "0")}` : rawId;
           const name = cells[colMap.name]?.innerText.trim() || "내용을 입력해주세요";
           const desc = cells[colMap.desc]?.innerText.trim() || "내용을 입력해주세요";
           const priority = cells[colMap.priority]?.innerText.trim() || "내용을 입력해주세요";
@@ -2768,7 +2803,7 @@ ${currentPathStr}
         const handleTableSelect = (e) => {
           const tr = e.target.closest("tbody tr");
           if (!tr || !tbody.contains(tr)) return;
-          const fidCell = tr.querySelector("td");
+          const fidCell = tr.querySelector('[data-field="id"]') || tr.querySelector("td");
           const fid = fidCell?.innerText?.trim();
           if (fid && fid !== selectedFeatureId) {
             updateFeatureSelection(fid);
