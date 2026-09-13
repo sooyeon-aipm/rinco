@@ -910,7 +910,7 @@
 * 실행 후 어떤 결과와 상태 변화가 발생하는가?
 * 실패하거나 예외가 발생하면 어떻게 처리하는가?
 * 어떤 조건으로 기능의 완료 여부를 검증하는가?
-* 관련 결정의 근거는 무엇이며, 무엇이 아직 미정인가?
+* 관련 결정의 근거는 무엇이며, 추가 결정이 필요한 내용은 무엇인가?
 * 각 직군은 무엇을 확인해야 하며, 현재 검토 상태는 무엇인가?
 
 단순 요약이나 PRD 재작성에 머무르지 않습니다.
@@ -1029,7 +1029,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 * 직군별 검토 진행 여부와 완료 여부
 
 “알림을 보낸다”를 “푸시 알림 발송 및 이력 저장”으로 확대하지 않습니다.
-알림 채널과 이력 저장 정책은 근거가 없으면 미정입니다.
+알림 채널과 이력 저장 정책은 근거가 없으면 “내용을 입력해주세요”로 작성합니다.
 
 “이메일 로그인”을 특정 DB 조회 방식이나 인증 기술로 확정하지 않습니다.
 
@@ -1541,29 +1541,44 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const docColor = isFuncSpec ? "#2b6cb0" : "#6938ef";
       const docBg = isFuncSpec ? "#ebf4ff" : "#f2edff";
 
-      // 기능명세서 기존 데이터의 v0.1 잔여 표기를 v1.0으로 자동 보정 및 '미정'/'아직 작성되지 않은 내용입니다' 문구를 '내용을 입력해주세요'로 통일
-      if (isFuncSpec && doc.markdownContent) {
-        let updatedMd = doc.markdownContent;
-        if (updatedMd.includes("| 버전 | v0.1 |")) {
-          updatedMd = updatedMd
-            .replace("| 버전 | v0.1 |", "| 버전 | v1.0 |")
-            .replace("| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |", "| v1.0 | 내용을 입력해주세요 | 내용을 입력해주세요 | 최초 초안 생성 | 링코 AI |");
-        }
-        if (updatedMd.includes("아직 작성되지 않은 내용입니다") || updatedMd.includes("| 미정 |") || updatedMd.includes("| 미정\n")) {
-          updatedMd = updatedMd
-            .replaceAll("아직 작성되지 않은 내용입니다.", "내용을 입력해주세요")
-            .replaceAll("아직 작성되지 않은 내용입니다", "내용을 입력해주세요")
-            .replaceAll("| 미정 |", "| 내용을 입력해주세요 |")
-            .replaceAll("| 미정\n", "| 내용을 입력해주세요\n");
-        }
-        if (updatedMd !== doc.markdownContent) {
-          doc.markdownContent = updatedMd;
-          doc.renderedHtml = null;
+      // 기능명세서 기존 데이터의 v0.1 잔여 표기를 v1.0으로 자동 보정 및 '미정'/'아직 작성되지 않은 내용입니다' 문구를 '내용을 입력해주세요'로 완벽 통일
+      if (isFuncSpec) {
+        if (doc.markdownContent) {
+          let updatedMd = doc.markdownContent;
+          if (updatedMd.includes("| 버전 | v0.1 |")) {
+            updatedMd = updatedMd
+              .replace("| 버전 | v0.1 |", "| 버전 | v1.0 |")
+              .replace("| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |", "| v1.0 | 내용을 입력해주세요 | 내용을 입력해주세요 | 최초 초안 생성 | 링코 AI |");
+          }
+          if (updatedMd.includes("아직 작성되지 않은 내용입니다") || updatedMd.includes("미정")) {
+            updatedMd = updatedMd
+              .replaceAll("아직 작성되지 않은 내용입니다.", "내용을 입력해주세요")
+              .replaceAll("아직 작성되지 않은 내용입니다", "내용을 입력해주세요")
+              .replace(/\|\s*미정\s*(?=\|)/g, "| 내용을 입력해주세요 ")
+              .replace(/\|\s*미정\s*(?=\r?\n|$)/g, "| 내용을 입력해주세요 ");
+            while (updatedMd.includes("| 미정 |") || updatedMd.includes("| 미정\n")) {
+              updatedMd = updatedMd
+                .replace(/\|\s*미정\s*\|/g, "| 내용을 입력해주세요 |")
+                .replace(/\|\s*미정\r?\n/g, "| 내용을 입력해주세요\n");
+            }
+          }
+          if (updatedMd !== doc.markdownContent) {
+            doc.markdownContent = updatedMd;
+            doc.renderedHtml = null;
+          }
         }
       }
 
       // Markdown 렌더링 (저장된 renderedHtml 우선)
-      const renderedMd = doc.renderedHtml || renderMarkdownHTML(doc.markdownContent || defaultMd);
+      let renderedMd = (doc.renderedHtml || renderMarkdownHTML(doc.markdownContent || defaultMd));
+      if (isFuncSpec) {
+        renderedMd = renderedMd
+          .replaceAll(">미정<", ">내용을 입력해주세요<")
+          .replaceAll("<td>미정</td>", "<td>내용을 입력해주세요</td>")
+          .replaceAll("<td> 미정 </td>", "<td>내용을 입력해주세요</td>")
+          .replaceAll("아직 작성되지 않은 내용입니다.", "내용을 입력해주세요")
+          .replaceAll("아직 작성되지 않은 내용입니다", "내용을 입력해주세요");
+      }
       const reqListHtml = (doc.sections && doc.sections.requirements && doc.sections.requirements.length)
         ? `<div style="margin-top:28px; padding-top:20px; border-top:1.5px solid #e1e8f5;">
             <h3 style="font-size:16px; font-weight:700; color:#202e46; margin:0 0 12px;">🔗 후속 직무 검토 연계 요구사항 (Traceability)</h3>
