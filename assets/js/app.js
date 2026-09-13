@@ -3176,6 +3176,134 @@ ${currentPathStr}
       syncSec4BlocksFromFeatures();
       bindSec3Events();
       bindSec4Events();
+
+      // 5~8번 섹션 행 추가/삭제 툴바
+      attachSectionRowControls(editor, headings, btnStyle, iconPlus, iconMinus);
+    }
+
+    // 5. 품질 및 비기능 요구사항 / 6. 공통 예외·정책 / 7. 참조 문서 / 8. 용어 정의
+    // 각 섹션 테이블에 행 추가/삭제 툴바를 삽입하는 함수
+    function attachSectionRowControls(editor, headings, btnStyle, iconPlus, iconMinus) {
+      const sectionConfigs = [
+        {
+          match: (h) => h.textContent.includes("5. 품질") || h.textContent.includes("5. 비기능"),
+          toolbarClass: "sec5-row-toolbar",
+          addLabel: "요구사항 추가",
+          delLabel: "요구사항 삭제",
+          newRowFn: (colCount) => {
+            const prefixes = ["사용성", "성능", "보안", "운영 및 유지보수 지원", "화면 및 시스템 연동", "법률 및 규정 준수"];
+            const cells = [];
+            for (let i = 0; i < colCount; i++) cells.push(i === 0 ? "" : "내용을 입력해주세요");
+            return cells;
+          }
+        },
+        {
+          match: (h) => h.textContent.includes("6. 공통 예외") || h.textContent.includes("6. 예외"),
+          toolbarClass: "sec6-row-toolbar",
+          addLabel: "예외 추가",
+          delLabel: "예외 삭제",
+          newRowFn: (colCount) => Array.from({ length: colCount }, () => "내용을 입력해주세요")
+        },
+        {
+          match: (h) => h.textContent.includes("7. 참조 문서") || h.textContent.includes("7. 참조"),
+          toolbarClass: "sec7-row-toolbar",
+          addLabel: "참조 문서 추가",
+          delLabel: "참조 문서 삭제",
+          newRowFn: (colCount) => Array.from({ length: colCount }, () => "내용을 입력해주세요")
+        },
+        {
+          match: (h) => h.textContent.includes("8. 용어 정의") || h.textContent.includes("8. 용어"),
+          toolbarClass: "sec8-row-toolbar",
+          addLabel: "용어 추가",
+          delLabel: "용어 삭제",
+          newRowFn: (colCount) => Array.from({ length: colCount }, () => "내용을 입력해주세요")
+        }
+      ];
+
+      sectionConfigs.forEach(({ match, toolbarClass, addLabel, delLabel, newRowFn }) => {
+        const heading = headings.find(match);
+        if (!heading) return;
+
+        // 중복 생성 방지
+        if (heading.dataset.sectionToolbarBound) return;
+        heading.dataset.sectionToolbarBound = "true";
+
+        // 헤딩 다음 형제에서 테이블 탐색
+        let target = heading.nextElementSibling;
+        let table = null;
+        while (target) {
+          if (target.tagName === "TABLE") { table = target; break; }
+          const found = target.querySelector("table");
+          if (found) { table = found; break; }
+          if (/^H[1-6]$/i.test(target.tagName)) break;
+          target = target.nextElementSibling;
+        }
+        if (!table) return;
+
+        const tbody = table.querySelector("tbody") || table;
+        const thead = table.querySelector("thead");
+
+        // 툴바 생성
+        const toolbar = document.createElement("div");
+        toolbar.className = toolbarClass;
+        toolbar.setAttribute("contenteditable", "false");
+        toolbar.style.cssText = "display:flex; align-items:center; gap:6px; margin:8px 0 10px; user-select:none;";
+
+        const btnAdd = document.createElement("button");
+        btnAdd.type = "button";
+        btnAdd.style.cssText = btnStyle;
+        btnAdd.innerHTML = iconPlus + `<span>${addLabel}</span>`;
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.style.cssText = btnStyle;
+        btnDel.innerHTML = iconMinus + `<span>${delLabel}</span>`;
+
+        // hover 효과
+        [btnAdd, btnDel].forEach(btn => {
+          btn.onmouseenter = () => { btn.style.background = "#f8fafc"; btn.style.borderColor = "#cbd5e1"; btn.style.color = "#1e293b"; };
+          btn.onmouseleave = () => { btn.style.background = "#ffffff"; btn.style.borderColor = "#dce3ee"; btn.style.color = "#475569"; };
+        });
+
+        // 행 추가 클릭
+        btnAdd.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const thList = thead ? Array.from(thead.querySelectorAll("th, td")) : [];
+          const colCount = thList.length || (tbody.querySelector("tr")?.querySelectorAll("td").length) || 1;
+          const cellTexts = newRowFn(colCount);
+
+          const newTr = document.createElement("tr");
+          cellTexts.forEach((text) => {
+            const td = document.createElement("td");
+            td.style.cssText = "padding:8px 12px; border:1px solid #e1e8f5;";
+            td.setAttribute("contenteditable", "true");
+            td.style.cursor = "text";
+            td.textContent = text;
+            newTr.appendChild(td);
+          });
+          tbody.appendChild(newTr);
+          newTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+
+        // 행 삭제 클릭
+        btnDel.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const rows = Array.from(tbody.querySelectorAll("tr"));
+          if (rows.length <= 1) {
+            alert("마지막 행은 삭제할 수 없습니다.");
+            return;
+          }
+          rows[rows.length - 1].remove();
+        });
+
+        toolbar.appendChild(btnAdd);
+        toolbar.appendChild(btnDel);
+
+        // 툴바를 테이블 바로 앞에 삽입
+        table.parentNode.insertBefore(toolbar, table);
+      });
     }
 
     // C. 마크다운 소스 편집기 토글 & 적용 리스너
