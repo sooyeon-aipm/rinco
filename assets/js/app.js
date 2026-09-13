@@ -3181,6 +3181,21 @@ ${currentPathStr}
       attachSectionRowControls(editor, headings, btnStyle, iconPlus, iconMinus);
     }
 
+    // 6번 공통 예외·정책 테이블의 예외 ID 보정 (첫 행 포함 예외 ID가 없거나 '내용을 입력해주세요'인 경우 EX-001... 자동 생성)
+    function fixSec6ExceptionIds(tbody) {
+      if (!tbody) return;
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+      rows.forEach((tr, idx) => {
+        const firstTd = tr.querySelector("td");
+        if (firstTd) {
+          const text = firstTd.textContent.trim();
+          if (!text || text === "내용을 입력해주세요" || !/^EX-\d+/i.test(text)) {
+            firstTd.textContent = `EX-${String(idx + 1).padStart(3, "0")}`;
+          }
+        }
+      });
+    }
+
     // 5. 품질 및 비기능 요구사항 / 6. 공통 예외·정책 / 7. 참조 문서 / 8. 용어 정의
     // 각 섹션 테이블에 행 추가/삭제 툴바를 삽입하는 함수
     function attachSectionRowControls(editor, headings, btnStyle, iconPlus, iconMinus) {
@@ -3203,6 +3218,7 @@ ${currentPathStr}
           addLabel: "예외 추가",
           delLabel: "예외 삭제",
           newRowFn: (colCount, tbody) => {
+            if (tbody) fixSec6ExceptionIds(tbody);
             let nextNum = 1;
             if (tbody) {
               const existingRows = Array.from(tbody.querySelectorAll("tr"));
@@ -3270,6 +3286,10 @@ ${currentPathStr}
 
         const tbody = table.querySelector("tbody") || table;
         const thead = table.querySelector("thead");
+
+        if (toolbarClass === "sec6-row-toolbar") {
+          fixSec6ExceptionIds(tbody);
+        }
 
         // 툴바 생성
         const toolbar = document.createElement("div");
