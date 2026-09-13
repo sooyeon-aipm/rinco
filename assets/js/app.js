@@ -1250,7 +1250,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 | 예외 ID | 발생 상황 | 처리 규칙 | 사용자 안내 |
 | --- | --- | --- | --- |
-| 내용을 입력해주세요 | 내용을 입력해주세요 | 내용을 입력해주세요 | 내용을 입력해주세요 |
+| EX-001 | 내용을 입력해주세요 | 내용을 입력해주세요 | 내용을 입력해주세요 |
 
 ## 7. 참조 문서
 
@@ -3203,18 +3203,33 @@ ${currentPathStr}
           addLabel: "예외 추가",
           delLabel: "예외 삭제",
           newRowFn: (colCount, tbody) => {
-            // 기존 EX-xxx 최대 번호 계산 후 +1
-            let maxNum = 0;
-            Array.from(tbody.querySelectorAll("tr")).forEach((tr) => {
-              const firstCell = tr.querySelector("td")?.innerText.trim() || "";
-              const m = firstCell.match(/^EX-(\d+)$/);
-              if (m) {
-                const n = parseInt(m[1], 10);
-                if (n > maxNum) maxNum = n;
+            let nextNum = 1;
+            if (tbody) {
+              const existingRows = Array.from(tbody.querySelectorAll("tr"));
+              let maxIndex = 0;
+              existingRows.forEach((tr) => {
+                const firstTd = tr.querySelector("td");
+                if (firstTd) {
+                  const text = firstTd.textContent.trim();
+                  const match = text.match(/^EX-(\d+)/i);
+                  if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (num > maxIndex) maxIndex = num;
+                  }
+                }
+              });
+              if (maxIndex > 0) {
+                nextNum = maxIndex + 1;
+              } else {
+                nextNum = existingRows.length + 1;
               }
-            });
-            const nextId = `EX-${String(maxNum + 1).padStart(3, "0")}`;
-            return Array.from({ length: colCount }, (_, i) => i === 0 ? nextId : "내용을 입력해주세요");
+            }
+            const exId = `EX-${String(nextNum).padStart(3, "0")}`;
+            const cells = [];
+            for (let i = 0; i < colCount; i++) {
+              cells.push(i === 0 ? exId : "내용을 입력해주세요");
+            }
+            return cells;
           }
         },
         {
