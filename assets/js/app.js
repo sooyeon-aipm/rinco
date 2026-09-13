@@ -1683,7 +1683,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         clearTimeout(saveTimeout);
         saveTimeout = setTimeout(() => {
           save((draft) => {
-            draft.document.renderedHtml = inlineEditor.innerHTML;
+            const clone = inlineEditor.cloneNode(true);
+            clone.querySelectorAll(".func-table-toolbar").forEach((el) => el.remove());
+            draft.document.renderedHtml = clone.innerHTML;
           });
           notifyDocSave("saved");
         }, 500);
@@ -1695,6 +1697,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
     function attachFuncListTableControls(editor) {
       if (!editor) return;
+
+      // 에디터 내 기존 툴바 완전 제거 (중복 생성 방지)
+      editor.querySelectorAll(".func-table-toolbar").forEach((tb) => tb.remove());
 
       const headings = Array.from(editor.querySelectorAll("h1, h2, h3, h4, h5, .ai-h2, .ai-h1, .ai-h3"));
       const funcListHeading = headings.find((h) => h.textContent.includes("3. 기능 목록"));
@@ -2437,11 +2442,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         }
       }
 
-      // 툴바 렌더링 및 중복 생성 방지
-      let toolbar = tableWrapper.parentElement?.querySelector(".func-table-toolbar") || tableWrapper.querySelector(".func-table-toolbar");
-      if (toolbar) toolbar.remove();
+      // 툴바 렌더링 및 중복 생성 방지: 에디터 내 기존 툴바 완전 정리 후 단 1개만 생성
+      editor.querySelectorAll(".func-table-toolbar").forEach((tb) => tb.remove());
 
-      toolbar = document.createElement("div");
+      const toolbar = document.createElement("div");
       toolbar.className = "func-table-toolbar";
       toolbar.setAttribute("contenteditable", "false");
       toolbar.style.cssText = "display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:10px 0 10px; user-select:none;";
@@ -2478,7 +2482,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         clearTimeout(saveTimeout);
         saveTimeout = setTimeout(() => {
           save((draft) => {
-            draft.document.renderedHtml = editor.innerHTML;
+            const clone = editor.cloneNode(true);
+            clone.querySelectorAll(".func-table-toolbar").forEach((el) => el.remove());
+            draft.document.renderedHtml = clone.innerHTML;
 
             const theadThs = Array.from(table.querySelectorAll("thead tr th, thead tr td"));
             const headers = theadThs.map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
