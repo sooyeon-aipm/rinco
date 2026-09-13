@@ -114,13 +114,21 @@
   };
 
   function bindChoices(name, initial) {
-    $$(`[data-choice-group="${name}"] .choice`).forEach((button) => {
-      if (button.dataset.value === initial) {
-        button.setAttribute("aria-pressed", "true");
+    const buttons = $$(`[data-choice-group="${name}"] .choice`);
+    if (!buttons.length) return;
+
+    const targetValue = (initial && Array.from(buttons).some((b) => b.dataset.value === initial))
+      ? initial
+      : buttons[0].dataset.value;
+
+    buttons.forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.value === targetValue ? "true" : "false");
+      if (!button.dataset.choiceBound) {
+        button.dataset.choiceBound = "true";
+        button.addEventListener("click", () => {
+          window.selectChoiceOption(button);
+        });
       }
-      button.addEventListener("click", () => {
-        window.selectChoiceOption(button);
-      });
     });
   }
 
@@ -342,7 +350,7 @@
     const s = state();
     if ($("#userName")) $("#userName").value = "";
     if ($("#responsibility")) $("#responsibility").value = "";
-    bindChoices("access", s.user.access || "팀원");
+    bindChoices("access", s.user.access || "관리자");
     bindChoices("role", s.user.role || "기획자");
   }
 
@@ -367,7 +375,7 @@
       }
       if (roleError) roleError.textContent = "";
 
-      const access = selectedChoice("access") || "팀원";
+      const access = selectedChoice("access") || "관리자";
       const role = selectedChoice("role") || "기획자";
 
       save((draft) => {
