@@ -1798,19 +1798,29 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         return map;
       }
 
-      // 3장 표에서 모든 기능 데이터 목록 추출
+      // 3장 표에서 모든 기능 데이터 목록 추출 및 인덱스/필드 매핑 부여
       function getFeatureList() {
         const colMap = getColMap();
         const rows = Array.from(tbody.querySelectorAll("tr"));
         return rows.map((r, idx) => {
+          const seqIdx = idx + 1;
+          r.setAttribute("data-feature-idx", String(seqIdx));
+
           const cells = Array.from(r.querySelectorAll("td"));
-          const id = cells[colMap.id]?.innerText.trim() || `FR-${String(idx + 1).padStart(3, "0")}`;
+          if (cells[colMap.id]) cells[colMap.id].setAttribute("data-field", "id");
+          if (cells[colMap.name]) cells[colMap.name].setAttribute("data-field", "name");
+          if (cells[colMap.desc]) cells[colMap.desc].setAttribute("data-field", "desc");
+          if (cells[colMap.priority]) cells[colMap.priority].setAttribute("data-field", "priority");
+          if (cells[colMap.deps]) cells[colMap.deps].setAttribute("data-field", "deps");
+          if (cells[colMap.screen]) cells[colMap.screen].setAttribute("data-field", "screen");
+
+          const id = cells[colMap.id]?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
           const name = cells[colMap.name]?.innerText.trim() || "내용을 입력해주세요";
           const desc = cells[colMap.desc]?.innerText.trim() || "내용을 입력해주세요";
           const priority = cells[colMap.priority]?.innerText.trim() || "내용을 입력해주세요";
           const deps = cells[colMap.deps]?.innerText.trim() || "내용을 입력해주세요";
           const screen = cells[colMap.screen]?.innerText.trim() || "내용을 입력해주세요";
-          return { id, name, desc, priority, deps, screen, row: r, index: idx + 1 };
+          return { id, name, desc, priority, deps, screen, row: r, index: seqIdx };
         });
       }
 
@@ -1850,11 +1860,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       function createSec4BlockHtml(feature, seqIndex) {
         const revStatus = getFeatureReviewStatuses(feature.id);
         return `
-          <article class="func-spec-block" data-feature-id="${feature.id}" style="margin:16px 0; border:1px solid #e1e8f5; border-radius:12px; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.02); overflow:hidden; transition:all 0.25s ease;">
+          <article class="func-spec-block" data-feature-id="${escapeHTML(feature.id)}" data-feature-idx="${seqIndex}" style="margin:16px 0; border:1px solid #e1e8f5; border-radius:12px; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.02); overflow:hidden; transition:all 0.25s ease;">
             <div class="func-spec-header" style="display:flex; align-items:center; justify-content:space-between; padding:12px 18px; background:#f8fafe; cursor:pointer; user-select:none; border-bottom:1px solid #e1e8f5;" title="클릭하여 상세 명세 접기/펼치기">
               <div style="display:flex; align-items:center; gap:8px;">
                 <span class="func-spec-arrow" style="display:inline-flex; align-items:center; color:#4a6296;">${iconChevron}</span>
-                <span class="func-spec-title" style="font-size:15px; font-weight:700; color:#1e293b;">4.${seqIndex} ${feature.id} · <span class="func-name-text">${escapeHTML(feature.name)}</span></span>
+                <span class="func-spec-title" style="font-size:15px; font-weight:700; color:#1e293b;">4.${seqIndex} <span class="func-id-text">${escapeHTML(feature.id)}</span> · <span class="func-name-text">${escapeHTML(feature.name)}</span></span>
               </div>
               <span class="func-spec-toggle-badge" style="font-size:11.5px; font-weight:600; color:#475569; background:#edf2f7; padding:2px 8px; border-radius:6px;">접기/펼치기</span>
             </div>
@@ -1863,13 +1873,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               <div style="overflow-x:auto; margin:8px 0 16px;">
                 <table class="table-spec-overview" style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
                   <tbody>
-                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 ID</td><td class="cell-fid" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.id)}</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능명</td><td class="cell-fname" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.name)}</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 설명</td><td class="cell-fdesc" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.desc)}</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 및 권한</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">우선순위</td><td class="cell-fpriority" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.priority)}</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">의존 기능 및 시스템</td><td class="cell-fdeps" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.deps)}</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 ID 및 디자인</td><td class="cell-fscreen" style="padding:8px 12px; border:1px solid #e1e8f5;">${escapeHTML(feature.screen)}</td></tr>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 ID</td><td class="cell-fid" data-field="id" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.id)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능명</td><td class="cell-fname" data-field="name" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.name)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기능 설명</td><td class="cell-fdesc" data-field="desc" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.desc)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 및 권한</td><td data-field="role" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">우선순위</td><td class="cell-fpriority" data-field="priority" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.priority)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">의존 기능 및 시스템</td><td class="cell-fdeps" data-field="deps" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.deps)}</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 ID 및 디자인</td><td class="cell-fscreen" data-field="screen" contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5; cursor:text;">${escapeHTML(feature.screen)}</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1878,13 +1888,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               <div style="overflow-x:auto; margin:8px 0 16px;">
                 <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
                   <tbody>
-                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 계기</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 전 조건</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">입력 정보</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기본 처리 과정</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">처리 결과</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">상태 변화</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">예외 / 오류 처리</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 계기</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">실행 전 조건</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">입력 정보</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">기본 처리 과정</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">처리 결과</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">상태 변화</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">예외 / 오류 처리</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1896,7 +1906,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                     <tr><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">검증 ID</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">사전 조건</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">실행 행동 또는 이벤트</th><th style="padding:8px 12px; border:1px solid #e1e8f5; color:#4a6296;">기대 결과</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td style="padding:8px 12px; border:1px solid #e1e8f5;">AC-${String(seqIndex).padStart(3, "0")}</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; border:1px solid #e1e8f5;">AC-${String(seqIndex).padStart(3, "0")}</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1905,10 +1915,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               <div style="overflow-x:auto; margin:8px 0 16px;">
                 <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left; border:1px solid #e1e8f5;">
                   <tbody>
-                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 영향</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 진입 및 이동 경로</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 요소 및 상태</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
-                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">알림 및 안내 문구</td><td style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="width:160px; padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">사용자 영향</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 진입 및 이동 경로</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">화면 요소 및 상태</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
+                    <tr><td style="padding:8px 12px; background:#f8fafe; font-weight:700; color:#4a6296; border:1px solid #e1e8f5;">알림 및 안내 문구</td><td contenteditable="true" style="padding:8px 12px; border:1px solid #e1e8f5;">내용을 입력해주세요</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1918,7 +1928,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                 <div>
                   <div style="font-size:12px; font-weight:700; color:#475569; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
                     <span>직군별 검토 상태</span>
-                    <span style="font-size:11px; font-weight:600; color:#64748b; background:#e2e8f0; padding:1px 6px; border-radius:4px;">${feature.id}</span>
+                    <span class="badge-feature-id" style="font-size:11px; font-weight:600; color:#64748b; background:#e2e8f0; padding:1px 6px; border-radius:4px;">${escapeHTML(feature.id)}</span>
                   </div>
                   <div style="display:flex; align-items:center; gap:12px; font-size:12.5px; color:#334155; flex-wrap:wrap;">
                     <span>기획: <strong style="color:${revStatus.pm.color};">${revStatus.pm.label}</strong></span>
@@ -1930,7 +1940,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                     <span>QA: <strong style="color:${revStatus.qa.color};">${revStatus.qa.label}</strong></span>
                   </div>
                 </div>
-                <button type="button" class="btn-go-role-review" data-feature-id="${feature.id}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 14px; font-size:12.5px; font-weight:600; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
+                <button type="button" class="btn-go-role-review" data-feature-id="${escapeHTML(feature.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 14px; font-size:12.5px; font-weight:600; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
                   <span>관점별 검토에서 확인</span>
                   <span aria-hidden="true" style="font-size:13px;">→</span>
                 </button>
@@ -1940,40 +1950,48 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         `;
       }
 
-      // 4장 기존 요소들을 아코디언 블록 형태로 재구성
+      // 4장 기존 요소들을 3장의 행 순번(index)과 1:1로 일치하도록 완전 동기화
       function syncSec4BlocksFromFeatures() {
         if (!sec4Container) return;
         const features = getFeatureList();
         const existingBlocks = Array.from(sec4Container.querySelectorAll(".func-spec-block"));
 
-        // 만약 블록이 아직 생성되어 있지 않다면 생성
         if (!existingBlocks.length) {
           sec4Container.innerHTML = features.map((f, i) => createSec4BlockHtml(f, i + 1)).join("");
         } else {
-          // 기존 블록과 3장 기능 목록을 동기화
+          // 행 개수와 블록 개수 일치 보정
           features.forEach((feat, idx) => {
-            let blk = sec4Container.querySelector(`.func-spec-block[data-feature-id="${feat.id}"]`);
+            const seqIdx = idx + 1;
+            let blk = sec4Container.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
             if (!blk) {
               const temp = document.createElement("div");
-              temp.innerHTML = createSec4BlockHtml(feat, idx + 1);
+              temp.innerHTML = createSec4BlockHtml(feat, seqIdx);
               sec4Container.appendChild(temp.firstElementChild);
             } else {
-              // 헤더 제목 및 텍스트 갱신
+              blk.setAttribute("data-feature-id", feat.id);
               const titleElem = blk.querySelector(".func-spec-title");
               if (titleElem) {
-                titleElem.innerHTML = `4.${idx + 1} ${feat.id} · <span class="func-name-text">${escapeHTML(feat.name)}</span>`;
+                titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(feat.id)}</span> · <span class="func-name-text">${escapeHTML(feat.name)}</span>`;
               }
+              const idCell = blk.querySelector(".cell-fid");
+              if (idCell && idCell.innerText.trim() !== feat.id) idCell.textContent = feat.id;
               const nameCell = blk.querySelector(".cell-fname");
-              if (nameCell && nameCell.innerText.trim() !== feat.name) {
-                nameCell.textContent = feat.name;
-              }
+              if (nameCell && nameCell.innerText.trim() !== feat.name) nameCell.textContent = feat.name;
+              const descCell = blk.querySelector(".cell-fdesc");
+              if (descCell && descCell.innerText.trim() !== feat.desc) descCell.textContent = feat.desc;
+              const prioCell = blk.querySelector(".cell-fpriority");
+              if (prioCell && prioCell.innerText.trim() !== feat.priority) prioCell.textContent = feat.priority;
+              const depsCell = blk.querySelector(".cell-fdeps");
+              if (depsCell && depsCell.innerText.trim() !== feat.deps) depsCell.textContent = feat.deps;
+              const screenCell = blk.querySelector(".cell-fscreen");
+              if (screenCell && screenCell.innerText.trim() !== feat.screen) screenCell.textContent = feat.screen;
             }
           });
 
-          // 3장에서 삭제된 기능은 4장에서도 제거
-          existingBlocks.forEach((blk) => {
-            const fid = blk.dataset.featureId;
-            if (fid && !features.some((f) => f.id === fid)) {
+          // 3장 행 개수를 초과하는 4장 블록 삭제
+          const currentBlocks = Array.from(sec4Container.querySelectorAll(".func-spec-block"));
+          currentBlocks.forEach((blk, bIdx) => {
+            if (bIdx >= features.length) {
               blk.remove();
             }
           });
@@ -1983,7 +2001,61 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         syncSec9Dropdown();
       }
 
-      // 4장 아코디언 및 버튼 이벤트 바인딩
+      // 3 ↔ 4 양방향 단일 필드 실시간 동기화 함수
+      let isSyncing = false;
+      function syncFieldBetween3And4(source, seqIdx, fieldKey, newVal) {
+        if (isSyncing) return;
+        isSyncing = true;
+        try {
+          const row3 = tbody.querySelector(`tr[data-feature-idx="${seqIdx}"]`);
+          const blk4 = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
+
+          if (source === "3" && blk4) {
+            const target4Cell = blk4.querySelector(`[data-field="${fieldKey}"]`);
+            if (target4Cell && target4Cell.innerText.trim() !== newVal) {
+              target4Cell.textContent = newVal;
+            }
+            if (fieldKey === "id" || fieldKey === "name") {
+              const curId = row3?.querySelector(`[data-field="id"]`)?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
+              const curName = row3?.querySelector(`[data-field="name"]`)?.innerText.trim() || "내용을 입력해주세요";
+              const titleElem = blk4.querySelector(".func-spec-title");
+              if (titleElem) {
+                titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(curId)}</span> · <span class="func-name-text">${escapeHTML(curName)}</span>`;
+              }
+              blk4.setAttribute("data-feature-id", curId);
+              const badge = blk4.querySelector(".badge-feature-id");
+              if (badge) badge.textContent = curId;
+              const revBtn = blk4.querySelector(".btn-go-role-review");
+              if (revBtn) revBtn.setAttribute("data-feature-id", curId);
+              syncSec9Dropdown();
+            }
+          } else if (source === "4" && row3) {
+            const target3Cell = row3.querySelector(`[data-field="${fieldKey}"]`);
+            if (target3Cell && target3Cell.innerText.trim() !== newVal) {
+              target3Cell.textContent = newVal;
+            }
+            if (fieldKey === "id" || fieldKey === "name") {
+              const curId = blk4?.querySelector(`[data-field="id"]`)?.innerText.trim() || row3.querySelector(`[data-field="id"]`)?.innerText.trim() || `FR-${String(seqIdx).padStart(3, "0")}`;
+              const curName = blk4?.querySelector(`[data-field="name"]`)?.innerText.trim() || row3.querySelector(`[data-field="name"]`)?.innerText.trim() || "내용을 입력해주세요";
+              const titleElem = blk4?.querySelector(".func-spec-title");
+              if (titleElem) {
+                titleElem.innerHTML = `4.${seqIdx} <span class="func-id-text">${escapeHTML(curId)}</span> · <span class="func-name-text">${escapeHTML(curName)}</span>`;
+              }
+              if (blk4) blk4.setAttribute("data-feature-id", curId);
+              const badge = blk4?.querySelector(".badge-feature-id");
+              if (badge) badge.textContent = curId;
+              const revBtn = blk4?.querySelector(".btn-go-role-review");
+              if (revBtn) revBtn.setAttribute("data-feature-id", curId);
+              syncSec9Dropdown();
+            }
+          }
+        } finally {
+          isSyncing = false;
+        }
+        syncTableChanges();
+      }
+
+      // 4장 아코디언 및 버튼, 4장 -> 3장 실시간 동기화 이벤트 바인딩
       function bindSec4Events() {
         if (!sec4Container) return;
 
@@ -2020,7 +2092,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           btn.addEventListener("click", (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const fid = btn.dataset.featureId;
+            const fid = btn.getAttribute("data-feature-id");
             if (fid) {
               window.__selectedFeatureId = fid;
             }
@@ -2029,42 +2101,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         });
 
         // 3. 4장 -> 3장 실시간 양방향 연동 리스너
-        sec4Container.querySelectorAll(".table-spec-overview td").forEach((cell) => {
-          if (cell.dataset.bound) return;
-          cell.dataset.bound = "true";
-          cell.addEventListener("input", () => {
+        sec4Container.querySelectorAll(".table-spec-overview [data-field]").forEach((cell) => {
+          if (cell.dataset.syncBound) return;
+          cell.dataset.syncBound = "true";
+
+          const handleSec4Input = () => {
             const blk = cell.closest(".func-spec-block");
-            if (!blk) return;
-            const fid = blk.dataset.featureId;
-            const rowTr = cell.closest("tr");
-            const label = rowTr?.querySelector("td:first-child")?.innerText.trim();
+            const seqIdx = blk?.getAttribute("data-feature-idx");
+            const fieldKey = cell.getAttribute("data-field");
             const val = cell.innerText.trim();
-
-            const colMap = getColMap();
-            const target3Row = Array.from(tbody.querySelectorAll("tr")).find((tr) => {
-              return tr.querySelector("td")?.innerText.trim() === fid;
-            });
-            if (!target3Row) return;
-
-            const cells3 = Array.from(target3Row.querySelectorAll("td"));
-
-            if (label === "기능명") {
-              const headerTitle = blk.querySelector(".func-name-text");
-              if (headerTitle) headerTitle.textContent = val;
-              if (cells3[colMap.name]) cells3[colMap.name].textContent = val;
-              syncSec9Dropdown();
-            } else if (label === "기능 설명" && cells3[colMap.desc]) {
-              cells3[colMap.desc].textContent = val;
-            } else if (label === "우선순위" && cells3[colMap.priority]) {
-              cells3[colMap.priority].textContent = val;
-            } else if (label === "의존 기능 및 시스템" && cells3[colMap.deps]) {
-              cells3[colMap.deps].textContent = val;
-            } else if (label === "화면 ID 및 디자인" && cells3[colMap.screen]) {
-              cells3[colMap.screen].textContent = val;
+            if (seqIdx && fieldKey) {
+              syncFieldBetween3And4("4", seqIdx, fieldKey, val);
             }
+          };
 
-            syncTableChanges();
-          });
+          cell.addEventListener("input", handleSec4Input);
+          cell.addEventListener("keyup", handleSec4Input);
+          cell.addEventListener("blur", handleSec4Input);
         });
       }
 
@@ -2072,6 +2125,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       function bindSec3Events() {
         const colMap = getColMap();
         tbody.querySelectorAll("tr").forEach((row) => {
+          const seqIdx = row.getAttribute("data-feature-idx");
           const cells = Array.from(row.querySelectorAll("td"));
           const fidCell = cells[colMap.id];
           const nameCell = cells[colMap.name];
@@ -2082,10 +2136,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             clickTarget.dataset.linkBound = "true";
             clickTarget.style.cursor = "pointer";
             clickTarget.title = "클릭하여 4장 상세 명세 위치로 바로 이동";
-            clickTarget.addEventListener("click", (e) => {
-              const fid = cells[colMap.id]?.innerText.trim();
-              if (!fid) return;
-              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-id="${fid}"]`);
+            clickTarget.addEventListener("click", () => {
+              if (!seqIdx) return;
+              const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
               if (targetBlk) {
                 const body = targetBlk.querySelector(".func-spec-body");
                 const arrow = targetBlk.querySelector(".chevron-svg");
@@ -2108,37 +2161,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           });
 
           // 3장 수정 시 4장에 실시간 반영
-          cells.forEach((cell, cIdx) => {
+          cells.forEach((cell) => {
             if (cell.dataset.syncBound) return;
             cell.dataset.syncBound = "true";
-            cell.addEventListener("input", () => {
-              const fid = cells[colMap.id]?.innerText.trim();
-              if (!fid || !sec4Container) return;
-              const targetBlk = sec4Container.querySelector(`.func-spec-block[data-feature-id="${fid}"]`);
-              if (!targetBlk) return;
 
+            const fieldKey = cell.getAttribute("data-field");
+            if (!fieldKey) return;
+
+            const handleSec3Input = () => {
               const val = cell.innerText.trim();
-              if (cIdx === colMap.name) {
-                const titleElem = targetBlk.querySelector(".func-name-text");
-                if (titleElem) titleElem.textContent = val;
-                const ovName = targetBlk.querySelector(".cell-fname");
-                if (ovName) ovName.textContent = val;
-                syncSec9Dropdown();
-              } else if (cIdx === colMap.desc) {
-                const ovDesc = targetBlk.querySelector(".cell-fdesc");
-                if (ovDesc) ovDesc.textContent = val;
-              } else if (cIdx === colMap.priority) {
-                const ovPrio = targetBlk.querySelector(".cell-fpriority");
-                if (ovPrio) ovPrio.textContent = val;
-              } else if (cIdx === colMap.deps) {
-                const ovDeps = targetBlk.querySelector(".cell-fdeps");
-                if (ovDeps) ovDeps.textContent = val;
-              } else if (cIdx === colMap.screen) {
-                const ovScreen = targetBlk.querySelector(".cell-fscreen");
-                if (ovScreen) ovScreen.textContent = val;
+              if (seqIdx && fieldKey) {
+                syncFieldBetween3And4("3", seqIdx, fieldKey, val);
               }
-              syncTableChanges();
-            });
+            };
+
+            cell.addEventListener("input", handleSec3Input);
+            cell.addEventListener("keyup", handleSec3Input);
+            cell.addEventListener("blur", handleSec3Input);
           });
         });
       }
