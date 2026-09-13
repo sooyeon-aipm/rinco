@@ -1688,6 +1688,158 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           notifyDocSave("saved");
         }, 500);
       };
+
+      // B-1. 3. 기능 목록 테이블 '행추가', '열추가' 컨트롤 바인딩
+      attachFuncListTableControls(inlineEditor);
+    }
+
+    function attachFuncListTableControls(editor) {
+      if (!editor) return;
+
+      const headings = Array.from(editor.querySelectorAll("h1, h2, h3, h4, h5, .ai-h2, .ai-h1, .ai-h3"));
+      const funcListHeading = headings.find((h) => h.textContent.includes("3. 기능 목록"));
+      if (!funcListHeading) return;
+
+      let target = funcListHeading.nextElementSibling;
+      let table = null;
+      let tableWrapper = null;
+
+      while (target) {
+        if (target.tagName === "TABLE") {
+          table = target;
+          tableWrapper = target;
+          break;
+        }
+        const found = target.querySelector("table");
+        if (found) {
+          table = found;
+          tableWrapper = target;
+          break;
+        }
+        if (/^H[1-6]$/i.test(target.tagName)) break;
+        target = target.nextElementSibling;
+      }
+
+      if (!table || !tableWrapper) return;
+
+      // 툴바 중복 생성 방지
+      let toolbar = tableWrapper.parentElement?.querySelector(".func-table-toolbar") || tableWrapper.querySelector(".func-table-toolbar");
+      if (!toolbar) {
+        toolbar = document.createElement("div");
+        toolbar.className = "func-table-toolbar";
+        toolbar.setAttribute("contenteditable", "false");
+        toolbar.style.cssText = "display:flex; align-items:center; gap:8px; margin:10px 0 8px; user-select:none;";
+        toolbar.innerHTML = `
+          <span style="font-size:12.5px; font-weight:700; color:#3b5175; display:inline-flex; align-items:center; gap:4px;">
+            <span>📋</span><span>기능 목록 편집:</span>
+          </span>
+          <button type="button" class="btn-table-add-row" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:5px 12px; font-size:12px; font-weight:600; color:#1a56db; background:#f0f7ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
+            <span style="font-size:13px; font-weight:bold;">➕</span><span>행추가</span>
+          </button>
+          <button type="button" class="btn-table-add-col" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:5px 12px; font-size:12px; font-weight:600; color:#1a56db; background:#f0f7ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
+            <span style="font-size:13px; font-weight:bold;">➕</span><span>열추가</span>
+          </button>
+        `;
+        tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
+      }
+
+      function syncTableChanges() {
+        notifyDocSave("saving");
+        clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(() => {
+          save((draft) => {
+            draft.document.renderedHtml = editor.innerHTML;
+
+            const theadThs = Array.from(table.querySelectorAll("thead tr th, thead tr td"));
+            const headers = theadThs.map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
+            if (headers.length) {
+              const mdRows = [];
+              mdRows.push("| " + headers.join(" | ") + " |");
+              mdRows.push("| " + headers.map(() => "---").join(" | ") + " |");
+              table.querySelectorAll("tbody tr").forEach((tr) => {
+                const cells = Array.from(tr.querySelectorAll("td")).map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
+                mdRows.push("| " + cells.join(" | ") + " |");
+              });
+              const newTableMd = mdRows.join("\n");
+
+              let md = draft.document.markdownContent;
+              if (md) {
+                const sectionRegex = /(## 3\. 기능 목록[\s\S]*?)(?:^|\n)(\|[^\n]+\|)\n(\|[-|\s:]+\|)\n((?:\|[^\n]+\|(?:\n|$))+)/m;
+                if (sectionRegex.test(md)) {
+                  draft.document.markdownContent = md.replace(sectionRegex, `$1\n${newTableMd}\n`);
+                }
+              }
+            }
+          });
+          notifyDocSave("saved");
+        }, 300);
+      }
+
+      const btnAddRow = toolbar.querySelector(".btn-table-add-row");
+      const btnAddCol = toolbar.querySelector(".btn-table-add-col");
+
+      if (btnAddRow && !btnAddRow.dataset.bound) {
+        btnAddRow.dataset.bound = "true";
+        btnAddRow.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          const tbody = table.querySelector("tbody") || table;
+          const thead = table.querySelector("thead");
+          const colCount = thead ? thead.querySelectorAll("th, td").length : (table.querySelector("tr")?.children.length || 9);
+
+          const existingRows = tbody.querySelectorAll("tr");
+          const nextIndex = existingRows.length + 1;
+          const newId = `FR-${String(nextIndex).padStart(3, "0")}`;
+
+          const newTr = document.createElement("tr");
+          for (let i = 0; i < colCount; i++) {
+            const td = document.createElement("td");
+            td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
+            td.textContent = (i === 0) ? newId : "내용을 입력해주세요";
+            newTr.appendChild(td);
+          }
+          tbody.appendChild(newTr);
+
+          if (newTr.children[1]) {
+            newTr.children[1].focus();
+          }
+
+          syncTableChanges();
+        });
+      }
+
+      if (btnAddCol && !btnAddCol.dataset.bound) {
+        btnAddCol.dataset.bound = "true";
+        btnAddCol.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          const colName = window.prompt("추가할 새 열(항목)의 이름을 입력해주세요:", "새 항목");
+          if (colName === null) return;
+          const safeColName = colName.trim() || "새 항목";
+
+          const theadTr = table.querySelector("thead tr") || table.querySelector("tr");
+          if (theadTr) {
+            const th = document.createElement("th");
+            th.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5; font-weight:700; color:#4a6296;";
+            th.textContent = safeColName;
+            theadTr.appendChild(th);
+          }
+
+          const tbody = table.querySelector("tbody") || table;
+          const rows = tbody.querySelectorAll("tr");
+          rows.forEach((row) => {
+            if (row === theadTr) return;
+            const td = document.createElement("td");
+            td.style.cssText = "padding:10px 14px; border:1px solid #e1e8f5;";
+            td.textContent = "내용을 입력해주세요";
+            row.appendChild(td);
+          });
+
+          syncTableChanges();
+        });
+      }
     }
 
     // C. 마크다운 소스 편집기 토글 & 적용 리스너
