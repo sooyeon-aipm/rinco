@@ -2204,10 +2204,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         </button>
         <span style="display:inline-block; width:1px; height:12px; background:#e2e8f0; margin:0 2px;"></span>
         <button type="button" class="btn-table-undo" style="${btnStyle}" title="실행 취소 (이전 편집 상태로 되돌리기)">
-          ${iconUndo}<span>↶ 실행 취소</span>
+          ${iconUndo}<span>실행 취소</span>
         </button>
         <button type="button" class="btn-table-redo" style="${btnStyle}" title="다시 실행 (취소한 편집 다시 적용)">
-          ${iconRedo}<span>↷ 다시 실행</span>
+          ${iconRedo}<span>다시 실행</span>
         </button>
       `;
       tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
