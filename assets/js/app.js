@@ -3353,6 +3353,10 @@ ${currentPathStr}
 
               if (dummyTr) {
                 const tds = dummyTr.querySelectorAll("td");
+                tds.forEach((td) => {
+                  td.setAttribute("contenteditable", "true");
+                  td.style.cursor = "text";
+                });
                 if (tds[0]) tds[0].textContent = fileName;
                 if (tds[1] && (!tds[1].textContent.trim() || tds[1].textContent.trim() === "내용을 입력해주세요")) {
                   tds[1].textContent = "내용을 입력해주세요";
