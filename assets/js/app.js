@@ -1152,14 +1152,14 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 | 문서명 | 기능명세서 |
 | 작성자 | 링코 AI |
 | 작성일 | 미정 |
-| 버전 | v0.1 |
+| 버전 | v1.0 |
 | 문서 상태 | 초안 |
 
 ### 버전 이력
 
 | 버전 | 승인자 | 수정일 | 변경 내용 | 작성자 |
 | --- | --- | --- | --- | --- |
-| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |
+| v1.0 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |
 
 ## 1. 문서 목적
 
@@ -1541,6 +1541,14 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const docLabel = isFuncSpec ? "Base 기능명세서" : "18개 구획 Base PRD";
       const docColor = isFuncSpec ? "#2b6cb0" : "#6938ef";
       const docBg = isFuncSpec ? "#ebf4ff" : "#f2edff";
+
+      // 기능명세서 기존 데이터의 v0.1 잔여 표기를 v1.0으로 자동 보정
+      if (isFuncSpec && doc.markdownContent && doc.markdownContent.includes("| 버전 | v0.1 |")) {
+        doc.markdownContent = doc.markdownContent
+          .replace("| 버전 | v0.1 |", "| 버전 | v1.0 |")
+          .replace("| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |", "| v1.0 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |");
+        doc.renderedHtml = null;
+      }
 
       // Markdown 렌더링 (저장된 renderedHtml 우선)
       const renderedMd = doc.renderedHtml || renderMarkdownHTML(doc.markdownContent || defaultMd);
@@ -2133,11 +2141,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           }
 
           // 기능명세서: '### 버전 이력' 테이블에 새 이력 행 추가
-          const verMarker = "| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |";
+          const verMarker = md.includes("| v1.0 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |")
+            ? "| v1.0 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |"
+            : "| v0.1 | 미정 | 미정 | 최초 초안 생성 | 링코 AI |";
           if (md.includes(verMarker)) {
             const dateStr = new Date().toISOString().slice(0, 10);
             const shortNote = text.length > 25 ? text.slice(0, 22) + "..." : text;
-            const newRow = `\n| v1.0 | ${item.role} | ${dateStr} | [${item.role} 반영] ${escapeMarkdownPipe(shortNote)} | 사용자 |`;
+            const newRow = `\n| v1.1 | ${item.role} | ${dateStr} | [${item.role} 반영] ${escapeMarkdownPipe(shortNote)} | 사용자 |`;
             if (!md.includes(newRow)) {
               md = md.replace(verMarker, `${verMarker}${newRow}`);
             }
