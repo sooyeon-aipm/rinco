@@ -2041,7 +2041,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                 <span class="func-spec-arrow" style="display:inline-flex; align-items:center; color:#4a6296;">${iconChevron}</span>
                 <span class="func-spec-title" style="font-size:15px; font-weight:700; color:#1e293b;">4.${seqIndex} <span class="func-id-text">${escapeHTML(feature.id)}</span> · <span class="func-name-text">${escapeHTML(feature.name)}</span></span>
               </div>
-              <span class="func-spec-toggle-badge" style="font-size:11.5px; font-weight:600; color:#475569; background:#edf2f7; padding:2px 8px; border-radius:6px;">접기/펼치기</span>
+              <span class="func-spec-toggle-badge" style="font-size:11.5px; font-weight:600; color:#475569; background:#edf2f7; padding:2px 8px; border-radius:6px;">접기</span>
             </div>
             <div class="func-spec-body" style="padding:18px 20px;">
               <h5 class="ai-h4" style="font-size:14.5px; font-weight:700; margin:4px 0 10px; color:#202e46;">A. 기능 개요</h5>
@@ -2308,8 +2308,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
       // 4장 컨테이너 이벤트 위임 (어떤 블록에서 타이핑하든 3장에 100% 실시간 역반영)
       function setupSec4Delegation() {
-        if (!sec4Container || sec4Container.dataset.syncDelegated) return;
-        sec4Container.dataset.syncDelegated = "true";
+        if (!sec4Container || sec4Container._syncDelegated) return;
+        sec4Container._syncDelegated = true;
 
         const handleSec4ContainerInput = (e) => {
           const cell = e.target.closest("td");
@@ -2346,50 +2346,51 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         sec4Container.addEventListener("blur", handleSec4ContainerInput);
       }
 
-      // 4장 아코디언 및 버튼 바인딩
+      // 4장 아코디언 및 버튼 바인딩 (이벤트 위임으로 초안 블록 및 신규 블록 모두 100% 동작)
       function bindSec4Events() {
         if (!sec4Container) return;
 
-        // 1. 아코디언 접기/펼치기
-        sec4Container.querySelectorAll(".func-spec-header").forEach((hdr) => {
-          if (hdr.dataset.bound) return;
-          hdr.dataset.bound = "true";
-          hdr.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const blk = hdr.closest(".func-spec-block");
-            const body = blk?.querySelector(".func-spec-body");
-            const arrow = hdr.querySelector(".chevron-svg");
-            const badge = hdr.querySelector(".func-spec-toggle-badge");
-            if (!body) return;
+        if (!sec4Container._accordionDelegated) {
+          sec4Container._accordionDelegated = true;
 
-            const isCollapsed = body.style.display === "none";
-            if (isCollapsed) {
-              body.style.display = "block";
-              if (arrow) arrow.style.transform = "rotate(0deg)";
-              if (badge) badge.textContent = "접기";
-            } else {
-              body.style.display = "none";
-              if (arrow) arrow.style.transform = "rotate(-90deg)";
-              if (badge) badge.textContent = "펼치기";
+          sec4Container.addEventListener("click", (e) => {
+            // 1. 관점별 검토 이동 버튼 클릭 처리
+            const reviewBtn = e.target.closest(".btn-go-role-review");
+            if (reviewBtn && sec4Container.contains(reviewBtn)) {
+              e.preventDefault();
+              e.stopPropagation();
+              const fid = reviewBtn.getAttribute("data-feature-id");
+              if (fid) {
+                window.__selectedFeatureId = fid;
+              }
+              navigate("role-review");
+              return;
+            }
+
+            // 2. 아코디언 접기/펼치기 헤더 클릭 처리 (첫 블록 및 동적 생성 블록 모두 지원)
+            const hdr = e.target.closest(".func-spec-header");
+            if (hdr && sec4Container.contains(hdr)) {
+              e.preventDefault();
+              e.stopPropagation();
+              const blk = hdr.closest(".func-spec-block");
+              const body = blk?.querySelector(".func-spec-body");
+              const arrow = hdr.querySelector(".chevron-svg");
+              const badge = hdr.querySelector(".func-spec-toggle-badge");
+              if (!body) return;
+
+              const isCollapsed = body.style.display === "none";
+              if (isCollapsed) {
+                body.style.display = "block";
+                if (arrow) arrow.style.transform = "rotate(0deg)";
+                if (badge) badge.textContent = "접기";
+              } else {
+                body.style.display = "none";
+                if (arrow) arrow.style.transform = "rotate(-90deg)";
+                if (badge) badge.textContent = "펼치기";
+              }
             }
           });
-        });
-
-        // 2. 관점별 검토 이동 버튼 바인딩
-        sec4Container.querySelectorAll(".btn-go-role-review").forEach((btn) => {
-          if (btn.dataset.bound) return;
-          btn.dataset.bound = "true";
-          btn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const fid = btn.getAttribute("data-feature-id");
-            if (fid) {
-              window.__selectedFeatureId = fid;
-            }
-            navigate("role-review");
-          });
-        });
+        }
 
         setupSec4Delegation();
       }
