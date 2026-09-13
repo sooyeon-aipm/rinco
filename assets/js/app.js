@@ -2620,12 +2620,17 @@ ${currentPathStr}
 
           } else if (source === "4" && row3) {
             // 4번(상세 개요 표) 수정 -> 3번(표) 셀에 실시간 역반영
+            ensureIndicesAndFields(); // 3장 셀에 data-field가 확실히 있도록 보장
             let target3Cell = row3.querySelector(`[data-field="${fieldKey}"]`);
             if (!target3Cell && colMap[fieldKey] !== undefined) {
-              target3Cell = row3.children[colMap[fieldKey]];
+              // data-field fallback: 컬럼 인덱스로 직접 접근
+              const tds = Array.from(row3.querySelectorAll("td"));
+              target3Cell = tds[colMap[fieldKey]] || null;
             }
             if (target3Cell && target3Cell !== document.activeElement && target3Cell.innerText.trim() !== newVal) {
               target3Cell.textContent = newVal;
+              // placeholder 색상 원복
+              target3Cell.style.color = newVal ? "" : "#94a3b8";
             }
 
             // 4장의 헤더 제목(4.x FR-xxx · 기능명) 및 배지도 실시간 동기화
@@ -2707,13 +2712,23 @@ ${currentPathStr}
       }
 
       // 4장 컨테이너 이벤트 위임 (어떤 블록에서 타이핑하든 3장에 100% 실시간 역반영)
+      // 핸들러를 모듈 스코프에 보관하여 중복 등록 방지 + 재등록 가능
+      let _sec4InputHandler = null;
       function setupSec4Delegation() {
-        if (!sec4Container || sec4Container._syncDelegated) return;
-        sec4Container._syncDelegated = true;
+        if (!sec4Container) return;
 
-        const handleSec4ContainerInput = (e) => {
+        // 기존 핸들러 제거 (재등록 시 중복 방지)
+        if (_sec4InputHandler) {
+          sec4Container.removeEventListener("input", _sec4InputHandler);
+          sec4Container.removeEventListener("keyup", _sec4InputHandler);
+          sec4Container.removeEventListener("blur", _sec4InputHandler, true);
+          sec4Container.removeEventListener("focusout", _sec4InputHandler);
+        }
+
+        _sec4InputHandler = (e) => {
           const cell = e.target.closest("td");
           if (!cell) return;
+          // .table-spec-overview 안의 셀만 처리 (A. 기능 개요 동기화 대상)
           const overviewTable = cell.closest(".table-spec-overview");
           if (!overviewTable) return;
           const blk = cell.closest(".func-spec-block");
@@ -2724,26 +2739,30 @@ ${currentPathStr}
           if (blkIdx === -1) return;
           const seqIdx = blkIdx + 1;
 
+          // fieldKey: data-field 우선, 없으면 행 레이블로 매핑
           let fieldKey = cell.getAttribute("data-field");
           if (!fieldKey) {
             const tr = cell.closest("tr");
             const lbl = tr?.querySelector("td:first-child")?.innerText.trim() || "";
             if (lbl.includes("기능 ID") || lbl === "ID") fieldKey = "id";
             else if (lbl.includes("기능명")) fieldKey = "name";
-            else if (lbl.includes("기능 설명") || lbl === "설명") fieldKey = "desc";
+            else if (lbl.includes("기능 설명") || lbl.includes("설명")) fieldKey = "desc";
             else if (lbl.includes("우선순위")) fieldKey = "priority";
             else if (lbl.includes("의존")) fieldKey = "deps";
             else if (lbl.includes("화면")) fieldKey = "screen";
           }
 
-          if (fieldKey) {
+          if (fieldKey && fieldKey !== "id") {
+            // ID는 3장에서 자동 관리하므로 역방향 sync 제외
             syncFieldBetween3And4("4", seqIdx, fieldKey, cell.innerText.trim());
           }
         };
 
-        sec4Container.addEventListener("input", handleSec4ContainerInput);
-        sec4Container.addEventListener("keyup", handleSec4ContainerInput);
-        sec4Container.addEventListener("blur", handleSec4ContainerInput);
+        sec4Container.addEventListener("input", _sec4InputHandler);
+        sec4Container.addEventListener("keyup", _sec4InputHandler);
+        // blur는 캡처 단계로 등록해야 contenteditable td에서 포커스 이탈 시 확실히 감지
+        sec4Container.addEventListener("blur", _sec4InputHandler, true);
+        sec4Container.addEventListener("focusout", _sec4InputHandler);
       }
 
       // 4장 아코디언 및 버튼 바인딩 (이벤트 위임으로 초안 블록 및 신규 블록 모두 100% 동작)
