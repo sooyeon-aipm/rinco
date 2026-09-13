@@ -1725,6 +1725,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const thead = table.querySelector("thead");
       const tbody = table.querySelector("tbody") || table;
 
+      // 표 안의 잔여 액션 컬럼 셀이 있다면 완전 정리 (표 내부는 순수 데이터 열만 유지)
+      table.querySelectorAll(".th-action-view, .cell-action-view").forEach(el => el.remove());
+
       // 4장 및 9장 섹션 헤딩 탐색
       const sec4Heading = headings.find((h) => h.textContent.includes("4. 기능별 상세 명세"));
       const sec5Heading = headings.find((h) => h.textContent.includes("5. 품질 및 비기능 요구사항") || h.textContent.includes("5. 품질"));
@@ -1755,6 +1758,120 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       const iconChevron = `<svg class="chevron-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; transition:transform 0.2s ease;"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
       const iconChevronRight = `<svg class="chevron-right-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
 
+      // 3장 테이블 래핑: [좌측 가로 스크롤 표 영역] + [우측 상시 고정 액션 사이드바] 표 밖으로 분리
+      let outerBox = tableWrapper.closest(".func-table-outer-box");
+      let scrollBox = null;
+      let actionSidebar = null;
+
+      if (!outerBox) {
+        outerBox = document.createElement("div");
+        outerBox.className = "func-table-outer-box";
+        outerBox.setAttribute("contenteditable", "false");
+        outerBox.style.cssText = "display:flex; align-items:stretch; width:100%; border:1px solid #e1e8f5; border-radius:8px; background:#ffffff; margin:12px 0 16px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.02);";
+
+        scrollBox = document.createElement("div");
+        scrollBox.className = "func-table-scroll-area";
+        scrollBox.style.cssText = "flex:1; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; background:#ffffff;";
+
+        actionSidebar = document.createElement("div");
+        actionSidebar.className = "func-table-action-sidebar";
+        actionSidebar.setAttribute("contenteditable", "false");
+        actionSidebar.style.cssText = "width:44px; min-width:44px; max-width:44px; flex-shrink:0; background:#ffffff; border-left:1px solid #e1e8f5; display:flex; flex-direction:column; user-select:none; z-index:5;";
+
+        tableWrapper.parentNode.insertBefore(outerBox, tableWrapper);
+        scrollBox.appendChild(tableWrapper);
+        outerBox.appendChild(scrollBox);
+        outerBox.appendChild(actionSidebar);
+      } else {
+        scrollBox = outerBox.querySelector(".func-table-scroll-area");
+        actionSidebar = outerBox.querySelector(".func-table-action-sidebar");
+      }
+
+      // 표 우측 전용 액션 사이드바 렌더링 및 클릭 바인딩
+      function syncActionSidebar() {
+        if (!actionSidebar) return;
+        const theadTr = table.querySelector("thead tr");
+        const rows = Array.from(tbody.querySelectorAll("tr"));
+        const theadHeight = theadTr ? (theadTr.offsetHeight || 42) : 42;
+
+        let html = `<div class="side-action-header" style="height:${theadHeight}px; min-height:${theadHeight}px; background:#f8fafe; border-bottom:1px solid #e1e8f5; flex-shrink:0; box-sizing:border-box;"></div>`;
+
+        rows.forEach((r, idx) => {
+          const seq = String(idx + 1);
+          const rHeight = r.offsetHeight || 42;
+          html += `
+            <div class="side-action-item" data-feature-idx="${seq}" style="height:${rHeight}px; min-height:${rHeight}px; border-bottom:1px solid #e1e8f5; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#ffffff; box-sizing:border-box;">
+              <button type="button" class="btn-view-spec" data-feature-idx="${seq}" title="상세 명세 보기" aria-label="상세 명세 보기" style="cursor:pointer; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; border-radius:6px; color:#64748b; transition:all 0.15s ease; outline:none;">
+                ${iconChevronRight}
+              </button>
+            </div>
+          `;
+        });
+
+        actionSidebar.innerHTML = html;
+
+        actionSidebar.querySelectorAll(".btn-view-spec").forEach((btn) => {
+          btn.onmouseenter = () => { btn.style.background = "#eff6ff"; btn.style.color = "#2563eb"; };
+          btn.onmouseleave = () => { btn.style.background = "transparent"; btn.style.color = "#64748b"; };
+          btn.onfocus = () => { btn.style.boxShadow = "0 0 0 2px #3b82f6"; };
+          btn.onblur = () => { btn.style.boxShadow = "none"; };
+
+          btn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const seqIdx = btn.getAttribute("data-feature-idx");
+            if (!seqIdx) return;
+            const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`);
+            if (targetBlk) {
+              const body = targetBlk.querySelector(".func-spec-body");
+              const arrow = targetBlk.querySelector(".chevron-svg");
+              const badge = targetBlk.querySelector(".func-spec-toggle-badge");
+              if (body && body.style.display === "none") {
+                body.style.display = "block";
+                if (arrow) arrow.style.transform = "rotate(0deg)";
+                if (badge) badge.textContent = "접기";
+              }
+              targetBlk.scrollIntoView({ behavior: "smooth", block: "start" });
+              const origBg = targetBlk.style.background;
+              targetBlk.style.background = "#eff6ff";
+              targetBlk.style.boxShadow = "0 0 0 2px #3b82f6";
+              setTimeout(() => {
+                targetBlk.style.background = origBg || "#ffffff";
+                targetBlk.style.boxShadow = "0 1px 3px rgba(0,0,0,0.02)";
+              }, 1400);
+            }
+          });
+        });
+      }
+
+      // 실시간 행 높이 동기화 (텍스트 입력으로 행 높이가 변경될 때 자동 정렬)
+      function syncActionSidebarHeights() {
+        if (!actionSidebar) return;
+        const theadTr = table.querySelector("thead tr");
+        const rows = Array.from(tbody.querySelectorAll("tr"));
+        const headerEl = actionSidebar.querySelector(".side-action-header");
+        if (headerEl && theadTr) {
+          headerEl.style.height = theadTr.offsetHeight + "px";
+          headerEl.style.minHeight = theadTr.offsetHeight + "px";
+        }
+        const items = actionSidebar.querySelectorAll(".side-action-item");
+        rows.forEach((r, idx) => {
+          if (items[idx]) {
+            items[idx].style.height = r.offsetHeight + "px";
+            items[idx].style.minHeight = r.offsetHeight + "px";
+          }
+        });
+      }
+
+      if (window.ResizeObserver) {
+        try {
+          const ro = new ResizeObserver(() => {
+            syncActionSidebarHeights();
+          });
+          ro.observe(table);
+        } catch (_) {}
+      }
+
       // 실행 취소(Undo) / 다시 실행(Redo) 히스토리 관리
       let historyStack = [];
       let redoStack = [];
@@ -1783,9 +1900,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         return `FR-${String(maxNum + 1).padStart(3, "0")}`;
       }
 
-      // 3장 표 열 인덱스 매핑 계산 (우측 액션 컬럼 제외 순수 데이터 열 매핑)
+      // 3장 표 열 인덱스 매핑 계산
       function getColMap() {
-        const headers = Array.from(table.querySelectorAll("thead tr th:not(.th-action-view), thead tr td:not(.th-action-view), tbody tr:first-child td:not(.cell-action-view)"));
+        const headers = Array.from(table.querySelectorAll("thead tr th, thead tr td, tbody tr:first-child td"));
         const map = { id: 0, name: 3, desc: 4, priority: 5, deps: 6, screen: 7 };
         headers.forEach((h, idx) => {
           const txt = h.innerText.trim();
@@ -1805,56 +1922,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         const rows = Array.from(tbody.querySelectorAll("tr"));
         const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
 
-        // 3장 표 헤더 우측 끝 액션 컬럼 보장
-        const theadRow = table.querySelector("thead tr");
-        if (theadRow) {
-          let thAction = theadRow.querySelector(".th-action-view");
-          if (!thAction) {
-            thAction = document.createElement("th");
-            thAction.className = "th-action-view";
-            thAction.setAttribute("contenteditable", "false");
-            thAction.style.cssText = "width:44px; min-width:44px; max-width:44px; text-align:center; padding:10px 0; background:#f8fafe; position:sticky; right:0; z-index:3; border:1px solid #e1e8f5; box-shadow:-2px 0 4px rgba(0,0,0,0.03); user-select:none;";
-            theadRow.appendChild(thAction);
-          }
-        }
-
-        // 1) 3장 행 및 셀에 속성 부여 + 우측 액션 컬럼(› 버튼) 보장
+        // 1) 3장 행 및 셀에 속성 부여
         rows.forEach((r, idx) => {
           const seq = String(idx + 1);
           r.setAttribute("data-feature-idx", seq);
-
-          // 데이터 셀(액션 셀 제외)
-          const dataCells = Array.from(r.querySelectorAll("td:not(.cell-action-view)"));
-          if (dataCells[colMap.id]) dataCells[colMap.id].setAttribute("data-field", "id");
-          if (dataCells[colMap.name]) dataCells[colMap.name].setAttribute("data-field", "name");
-          if (dataCells[colMap.desc]) dataCells[colMap.desc].setAttribute("data-field", "desc");
-          if (dataCells[colMap.priority]) dataCells[colMap.priority].setAttribute("data-field", "priority");
-          if (dataCells[colMap.deps]) dataCells[colMap.deps].setAttribute("data-field", "deps");
-          if (dataCells[colMap.screen]) dataCells[colMap.screen].setAttribute("data-field", "screen");
-
-          // 우측 끝 상세 이동 전용 액션 셀 보장
-          let tdAction = r.querySelector(".cell-action-view");
-          if (!tdAction) {
-            tdAction = document.createElement("td");
-            tdAction.className = "cell-action-view";
-            tdAction.setAttribute("contenteditable", "false");
-            tdAction.style.cssText = "width:44px; min-width:44px; max-width:44px; text-align:center; padding:4px 0; background:#ffffff; position:sticky; right:0; z-index:2; border:1px solid #e1e8f5; box-shadow:-2px 0 4px rgba(0,0,0,0.03); user-select:none;";
-            r.appendChild(tdAction);
-          }
-
-          tdAction.innerHTML = `
-            <button type="button" class="btn-view-spec" data-feature-idx="${seq}" title="상세 명세 보기" aria-label="상세 명세 보기" style="cursor:pointer; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; border-radius:6px; color:#64748b; transition:all 0.15s ease; outline:none;">
-              ${iconChevronRight}
-            </button>
-          `;
-
-          const btn = tdAction.querySelector(".btn-view-spec");
-          if (btn) {
-            btn.onmouseenter = () => { btn.style.background = "#eff6ff"; btn.style.color = "#2563eb"; };
-            btn.onmouseleave = () => { btn.style.background = "transparent"; btn.style.color = "#64748b"; };
-            btn.onfocus = () => { btn.style.boxShadow = "0 0 0 2px #3b82f6"; };
-            btn.onblur = () => { btn.style.boxShadow = "none"; };
-          }
+          const cells = Array.from(r.querySelectorAll("td"));
+          if (cells[colMap.id]) cells[colMap.id].setAttribute("data-field", "id");
+          if (cells[colMap.name]) cells[colMap.name].setAttribute("data-field", "name");
+          if (cells[colMap.desc]) cells[colMap.desc].setAttribute("data-field", "desc");
+          if (cells[colMap.priority]) cells[colMap.priority].setAttribute("data-field", "priority");
+          if (cells[colMap.deps]) cells[colMap.deps].setAttribute("data-field", "deps");
+          if (cells[colMap.screen]) cells[colMap.screen].setAttribute("data-field", "screen");
         });
 
         // 2) 4장 블록 및 A. 기능 개요 표 셀에 속성 부여
@@ -1892,6 +1970,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             }
           });
         });
+
+        // 우측 상세 이동 전용 사이드바 갱신 및 행 높이 동기화
+        syncActionSidebar();
+        syncActionSidebarHeights();
       }
 
       // 3장 표에서 모든 기능 데이터 목록 추출
@@ -2308,46 +2390,10 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       }
 
       // 3장 이벤트 바인딩: 행 전체 및 일반 셀 클릭 상세 이동 금지!
-      // 오직 우측 끝 › 전용 버튼(btn-view-spec) 클릭 시에만 4장 상세 명세로 이동
+      // 오직 표 밖 우측 사이드바의 › 전용 버튼을 통해서만 4장 상세 명세로 이동
       function bindSec3Events() {
-        tbody.querySelectorAll("tr").forEach((row) => {
-          const btnView = row.querySelector(".btn-view-spec");
-          if (!btnView || btnView.dataset.linkBound) return;
-          btnView.dataset.linkBound = "true";
-
-          btnView.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const rows = Array.from(tbody.querySelectorAll("tr"));
-            const rIdx = rows.indexOf(row);
-            if (rIdx === -1) return;
-            const seqIdx = rIdx + 1;
-
-            const blocks = sec4Container ? Array.from(sec4Container.querySelectorAll(".func-spec-block")) : [];
-            const targetBlk = sec4Container?.querySelector(`.func-spec-block[data-feature-idx="${seqIdx}"]`) || blocks[rIdx];
-
-            if (targetBlk) {
-              const body = targetBlk.querySelector(".func-spec-body");
-              const arrow = targetBlk.querySelector(".chevron-svg");
-              const badge = targetBlk.querySelector(".func-spec-toggle-badge");
-              if (body && body.style.display === "none") {
-                body.style.display = "block";
-                if (arrow) arrow.style.transform = "rotate(0deg)";
-                if (badge) badge.textContent = "접기";
-              }
-              targetBlk.scrollIntoView({ behavior: "smooth", block: "start" });
-              const origBg = targetBlk.style.background;
-              targetBlk.style.background = "#eff6ff";
-              targetBlk.style.boxShadow = "0 0 0 2px #3b82f6";
-              setTimeout(() => {
-                targetBlk.style.background = origBg || "#ffffff";
-                targetBlk.style.boxShadow = "0 1px 3px rgba(0,0,0,0.02)";
-              }, 1400);
-            }
-          });
-        });
-
+        syncActionSidebar();
+        syncActionSidebarHeights();
         setupSec3Delegation();
       }
 
@@ -2418,7 +2464,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           ${iconRedo}<span>다시 실행</span>
         </button>
       `;
-      tableWrapper.parentNode.insertBefore(toolbar, tableWrapper);
+      const insertTarget = outerBox || tableWrapper;
+      insertTarget.parentNode.insertBefore(toolbar, insertTarget);
 
       toolbar.querySelectorAll("button").forEach(btn => {
         btn.onmouseenter = () => { btn.style.background = "#f8fafc"; btn.style.borderColor = "#cbd5e1"; btn.style.color = "#1e293b"; };
@@ -2434,13 +2481,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             draft.document.renderedHtml = editor.innerHTML;
 
             const theadThs = Array.from(table.querySelectorAll("thead tr th, thead tr td"));
-            const headers = theadThs.map((c) => c.classList.contains("th-action-view") ? " " : c.innerText.trim().replace(/\|/g, "\\|"));
+            const headers = theadThs.map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
             if (headers.length) {
               const mdRows = [];
               mdRows.push("| " + headers.join(" | ") + " |");
               mdRows.push("| " + headers.map(() => "---").join(" | ") + " |");
               table.querySelectorAll("tbody tr").forEach((tr) => {
-                const cells = Array.from(tr.querySelectorAll("td")).map((c) => c.classList.contains("cell-action-view") ? "›" : c.innerText.trim().replace(/\|/g, "\\|"));
+                const cells = Array.from(tr.querySelectorAll("td")).map((c) => c.innerText.trim().replace(/\|/g, "\\|"));
                 mdRows.push("| " + cells.join(" | ") + " |");
               });
               const newTableMd = mdRows.join("\n");
