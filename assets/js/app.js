@@ -290,15 +290,36 @@
   const defaultHomeTasks = [
     { id: "home-task-1", title: "PRD 초안 검토 및 보완", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 11일", checked: false },
     { id: "home-task-2", title: "디자인 요청서 전달", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "이", status: "검토 필요", dueDate: "9월 11일", checked: false },
-    { id: "home-task-3", title: "개발팀 피드백 확인", source: "링코 서비스 고도화", sourceColor: "green", assignee: "박", status: "완료", dueDate: "9월 12일", checked: false }
+    { id: "home-task-3", title: "개발팀 피드백 확인", source: "링코 서비스 고도화", sourceColor: "green", assignee: "박", status: "완료", dueDate: "9월 12일", checked: false },
+    { id: "home-task-4", title: "REST API 엔드포인트 연동 검토", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 14일", checked: false },
+    { id: "home-task-5", title: "QA 예외 테스트 케이스 점검", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "박", status: "검토 필요", dueDate: "9월 13일", checked: false }
   ];
 
   let currentHomeStatusFilter = "전체";
   let currentHomeAssigneeFilter = "전체";
 
+  window.selectHomeStatusFilter = function(btn) {
+    if (!btn) return;
+    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+    currentHomeStatusFilter = btn.dataset.statusFilter || btn.textContent.trim() || "전체";
+    renderProjectHome();
+  };
+
   function renderProjectHome() {
     const tbody = document.getElementById("homeTaskTableBody");
     if (!tbody) return;
+
+    // Sync tab button UI states with currentHomeStatusFilter
+    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach((tab) => {
+      const isSelected = (tab.dataset.statusFilter || tab.textContent.trim()) === currentHomeStatusFilter;
+      tab.classList.toggle("active", isSelected);
+      tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+    });
 
     const s = state();
     let allTasks = [...defaultHomeTasks];
@@ -327,8 +348,8 @@
     if (filtered.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="7" style="text-align:center; padding:24px; color:#94A3B8; font-size:13.5px;">
-            해당 조건의 작업 현황이 없습니다.
+          <td colspan="7" style="text-align:center; padding:28px; color:#94A3B8; font-size:13.5px; font-weight:500;">
+            '${escapeHTML(currentHomeStatusFilter)}' 상태에 해당하는 작업 현황이 없습니다.
           </td>
         </tr>
       `;
@@ -363,20 +384,6 @@
         `;
       }).join("");
     }
-
-    // Status Segment Tabs Click Event
-    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach(tab => {
-      tab.onclick = function() {
-        document.querySelectorAll(".status-segment-tabs .segment-tab").forEach(b => {
-          b.classList.remove("active");
-          b.setAttribute("aria-selected", "false");
-        });
-        tab.classList.add("active");
-        tab.setAttribute("aria-selected", "true");
-        currentHomeStatusFilter = tab.dataset.statusFilter || "전체";
-        renderProjectHome();
-      };
-    });
 
     // Assignee Filter Select Change Event
     const assigneeSelect = document.getElementById("homeAssigneeFilter");

@@ -549,10 +549,10 @@
                   <div class="db-filter-controls">
                     <!-- 상태 탭 필터 (세그먼트 탭) -->
                     <div class="status-segment-tabs" role="tablist" aria-label="상태 필터">
-                      <button class="segment-tab active" type="button" role="tab" aria-selected="true" data-status-filter="전체">전체</button>
-                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="진행 중">진행 중</button>
-                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="검토 필요">검토 필요</button>
-                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="완료">완료</button>
+                      <button class="segment-tab active" type="button" role="tab" aria-selected="true" data-status-filter="전체" onclick="window.selectHomeStatusFilter(this)">전체</button>
+                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="진행 중" onclick="window.selectHomeStatusFilter(this)">진행 중</button>
+                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="검토 필요" onclick="window.selectHomeStatusFilter(this)">검토 필요</button>
+                      <button class="segment-tab" type="button" role="tab" aria-selected="false" data-status-filter="완료" onclick="window.selectHomeStatusFilter(this)">완료</button>
                     </div>
 
                     <!-- 담당자 드롭다운 -->
