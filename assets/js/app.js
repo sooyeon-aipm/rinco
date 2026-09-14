@@ -322,22 +322,34 @@
     });
 
     const s = state();
-    let allTasks = [...defaultHomeTasks];
+    let allTasks = [];
 
+    // Store tasks normalized
     if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
       s.tasks.forEach((t, idx) => {
+        const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.assignee || "김");
+        const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "링코 서비스 고도화");
+        const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
+
         allTasks.push({
-          id: `store-task-${idx}`,
-          title: t.name || t.title || "새 작업",
-          source: s.project?.name || "링코 서비스 고도화",
-          sourceColor: idx % 2 === 0 ? "green" : "purple",
-          assignee: t.assignee || "김",
-          status: t.status === "완료" ? "완료" : (t.status === "확인 대기" ? "검토 필요" : "진행 중"),
+          id: t.id || `store-task-${idx}`,
+          title: t.title || t.name || "새 작업",
+          source: sourceName,
+          sourceColor: sourceColor,
+          assignee: initial,
+          status: t.status || (t.isCompleted ? "완료" : "진행 중"),
           dueDate: t.dueDate || "9월 15일",
-          checked: t.status === "완료"
+          checked: !!t.isCompleted || t.status === "완료"
         });
       });
     }
+
+    // Default mock tasks merged
+    defaultHomeTasks.forEach((dt) => {
+      if (!allTasks.some((t) => t.id === dt.id || t.title === dt.title)) {
+        allTasks.push(dt);
+      }
+    });
 
     let filtered = allTasks.filter(t => {
       if (currentHomeStatusFilter !== "전체" && t.status !== currentHomeStatusFilter) return false;
@@ -363,7 +375,7 @@
             <td style="text-align:center;">
               <span class="notion-check-circle ${t.checked ? 'checked' : ''}" onclick="window.toggleHomeTaskCheck('${t.id}')"></span>
             </td>
-            <td style="font-weight:600; color:#0F172A;">${escapeHTML(t.title)}</td>
+            <td style="font-weight:600; color:#0F172A; ${t.checked ? 'text-decoration:line-through; color:#94A3B8;' : ''}">${escapeHTML(t.title)}</td>
             <td>
               <span class="source-tag-badge ${t.sourceColor}">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -395,27 +407,137 @@
       };
     }
 
-    // Keydown Listener for Left AI Sidebar Textarea (Enter send, Shift+Enter newline)
-    const sidebarInput = document.getElementById("homeSidebarPromptInput");
-    if (sidebarInput && !sidebarInput.dataset.bound) {
-      sidebarInput.dataset.bound = "true";
-      sidebarInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          window.LingoSubmitHomeSidebarChat();
+    // Bind Create Task Modal Events
+    bindCreateTaskModalEvents();
+  }
+
+  window.renderProjectHome = renderProjectHome;
+
+  function bindCreateTaskModalEvents() {
+    const btnOpen = document.getElementById("btnOpenCreateTaskModal");
+    const modal = document.getElementById("addTaskModal");
+    const backdrop = document.getElementById("addTaskModalBackdrop");
+    const btnClose = document.getElementById("btnCloseAddTaskModal");
+    const btnCancel = document.getElementById("btnCancelAddTask");
+    const form = document.getElementById("addTaskForm");
+
+    const openModal = () => {
+      if (modal) modal.style.display = "block";
+      if (backdrop) backdrop.style.display = "block";
+      const nameInput = document.getElementById("newTaskName");
+      if (nameInput) {
+        nameInput.value = "";
+        nameInput.focus();
+      }
+    };
+
+    const closeModal = () => {
+      if (modal) modal.style.display = "none";
+      if (backdrop) backdrop.style.display = "none";
+      if (form) form.reset();
+    };
+
+    if (btnOpen && !btnOpen.dataset.bound) {
+      btnOpen.dataset.bound = "true";
+      btnOpen.addEventListener("click", openModal);
+    }
+    if (btnClose && !btnClose.dataset.bound) {
+      btnClose.dataset.bound = "true";
+      btnClose.addEventListener("click", closeModal);
+    }
+    if (btnCancel && !btnCancel.dataset.bound) {
+      btnCancel.dataset.bound = "true";
+      btnCancel.addEventListener("click", closeModal);
+    }
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = "true";
+      backdrop.addEventListener("click", closeModal);
+    }
+
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "true";
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = document.getElementById("newTaskName")?.value?.trim();
+        if (!title) {
+          alert("진행할 작업명을 입력해 주세요.");
+          return;
         }
+
+        const sourceName = document.getElementById("newTaskSource")?.value || "링코 서비스 고도화";
+        const assigneeInitial = document.getElementById("newTaskAssignee")?.value || "김";
+        const dueDateRaw = document.getElementById("newTaskDueDate")?.value;
+        const statusVal = document.getElementById("newTaskStatus")?.value || "진행 중";
+
+        let formattedDueDate = "9월 30일";
+        if (dueDateRaw) {
+          const d = new Date(dueDateRaw);
+          if (!isNaN(d.getTime())) {
+            formattedDueDate = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+          }
+        }
+
+        const initialRoleMap = { "김": "기획자", "이": "디자이너", "박": "개발자", "최": "QA" };
+
+        const newTask = {
+          id: `task-${crypto.randomUUID()}`,
+          projectId: state().project?.id || "p1",
+          title: title,
+          status: statusVal,
+          isCompleted: statusVal === "완료",
+          dueDate: formattedDueDate,
+          priority: "보통",
+          source: {
+            id: "manual-src",
+            name: sourceName,
+            type: "project",
+            themeColor: sourceName.includes("모바일") ? "purple" : "green"
+          },
+          assignee: {
+            id: `u-${assigneeInitial}`,
+            name: `${assigneeInitial}담당자`,
+            initial: assigneeInitial,
+            avatarColor: assigneeInitial === "김" ? "#10B981" : (assigneeInitial === "이" ? "#8B5CF6" : "#3B82F6"),
+            role: initialRoleMap[assigneeInitial] || "담당자"
+          },
+          originType: "manual",
+          sortOrder: 0
+        };
+
+        if (window.LingoTaskSync && typeof window.LingoTaskSync.upsertTask === "function") {
+          await window.LingoTaskSync.upsertTask(newTask);
+        } else {
+          save((draft) => {
+            if (!draft.tasks) draft.tasks = [];
+            draft.tasks.unshift(newTask);
+          });
+        }
+
+        closeModal();
+        renderProjectHome();
       });
     }
   }
 
   window.toggleHomeTaskCheck = function(id) {
-    const item = defaultHomeTasks.find(t => t.id === id);
-    if (item) {
-      item.checked = !item.checked;
-      item.status = item.checked ? "완료" : "진행 중";
-      renderProjectHome();
+    const defaultItem = defaultHomeTasks.find(t => t.id === id);
+    if (defaultItem) {
+      defaultItem.checked = !defaultItem.checked;
+      defaultItem.status = defaultItem.checked ? "완료" : "진행 중";
     }
+
+    save((draft) => {
+      if (!draft.tasks) return;
+      const target = draft.tasks.find((t) => t.id === id);
+      if (target) {
+        target.isCompleted = !target.isCompleted;
+        target.status = target.isCompleted ? "완료" : "진행 중";
+      }
+    });
+
+    renderProjectHome();
   };
+
 
   // ========================================================
   // Onboarding 1: Project Setup
@@ -3739,7 +3861,14 @@ ${currentPathStr}
 
   function initDraft() {
     renderDocument();
-    $("[data-review-start]")?.addEventListener("click", () => navigate("role-review"));
+    $("[data-review-start]")?.addEventListener("click", async () => {
+      if (window.LingoTaskSync) {
+        await window.LingoTaskSync.handleFlowEvent("DOC_DRAFT_COMPLETED", {
+          documentTitle: state().document?.title || "기능명세서"
+        });
+      }
+      navigate("role-review");
+    });
 
     // 사이드바 AI 문서작성 하위 메뉴 클릭 이벤트 (PRD / 기능명세서 전환)
     $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
@@ -4406,19 +4535,27 @@ ${currentPathStr}
 
   function initHandoff() {
     renderHandoff();
-    $("[data-run-handoff]")?.addEventListener("click", () => {
+    $("[data-run-handoff]")?.addEventListener("click", async () => {
       save((draft) => {
         draft.handoff.status = "전달 완료";
         draft.handoff.recipient = $("#recipient") ? $("#recipient").value.trim() : "";
         draft.handoff.message = $("#handoffMessage") ? $("#handoffMessage").value.trim() : "";
-        const task = draft.tasks.find((item) => item.name.includes("기능명세서") || item.name.includes("기능정의서"));
+        const task = draft.tasks.find((item) => item.name?.includes("기능명세서") || item.title?.includes("기능명세서"));
         if (task) {
-          task.status = "전달 완료";
+          task.status = "완료";
+          task.isCompleted = true;
           task.updated = "방금 전";
         }
       });
+
+      if (window.LingoTaskSync) {
+        await window.LingoTaskSync.handleFlowEvent("HANDOFF_SENT", {
+          documentTitle: state().document?.title || "기능명세서"
+        });
+      }
+
       const live = $("#handoffLive");
-      if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 전달 완료로 변경되었습니다.";
+      if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 '완료' 및 신규 수신팀 태스크로 실시간 동기화되었습니다.";
       const btn = $("[data-run-handoff]");
       if (btn) btn.disabled = true;
     });

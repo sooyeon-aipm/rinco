@@ -564,6 +564,11 @@
                         <option value="박">박</option>
                       </select>
                     </div>
+
+                    <!-- [새 작업 추가] 버튼 -->
+                    <button id="btnOpenCreateTaskModal" type="button" class="create-task-btn" style="display:inline-flex; align-items:center; gap:6px; background:#4F46E5; hover:background:#4338CA; color:#ffffff; padding:7px 14px; border-radius:8px; font-weight:600; font-size:13px; border:none; cursor:pointer; transition:all 0.2s ease;">
+                      <span>+</span> 새 작업 추가
+                    </button>
                   </div>
                 </div>
 
@@ -764,20 +769,60 @@
 
   <!-- 공통 모달: 새 작업 등록 모달 -->
   <div class="overlay-backdrop" id="addTaskModalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(20,28,45,0.45); backdrop-filter:blur(4px); z-index:999;"></div>
-  <div class="glass-panel" id="addTaskModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); width:90%; max-width:480px; padding:28px; border-radius:20px; background:#ffffff; z-index:1000; box-shadow:0 20px 40px rgba(0,0,0,0.15);">
-    <h3 style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 16px;">새 작업 등록</h3>
+  <div class="glass-panel" id="addTaskModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); width:90%; max-width:500px; padding:28px; border-radius:20px; background:#ffffff; z-index:1000; box-shadow:0 20px 40px rgba(0,0,0,0.15);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+      <h3 style="font-size:18px; font-weight:700; color:#0F172A; margin:0;">새 작업 추가</h3>
+      <button type="button" id="btnCloseAddTaskModal" style="background:none; border:none; font-size:18px; color:#64748B; cursor:pointer;">✕</button>
+    </div>
     <form id="addTaskForm">
       <div class="field" style="margin-bottom:14px;">
-        <label class="label" for="newTaskName" style="font-size:13px; font-weight:600;">작업명 <span class="required">*</span></label>
-        <input class="input" id="newTaskName" placeholder="예: REST API 엔드포인트 연동" required style="font-size:14px; padding:10px 14px;">
+        <label class="label" for="newTaskName" style="font-size:13px; font-weight:600; color:#334155;">업무명 <span class="required" style="color:#EF4444;">*</span></label>
+        <input class="input" id="newTaskName" placeholder="진행할 작업명을 입력하세요 (예: 디자인 요청서 전달)" required style="font-size:13.5px; padding:10px 14px; width:100%; border:1px solid #CBD5E1; border-radius:8px;">
       </div>
-      <div class="field" style="margin-bottom:14px;">
-        <label class="label" for="newTaskBackground" style="font-size:13px; font-weight:600;">업무 배경 / 설명</label>
-        <textarea class="textarea" id="newTaskBackground" placeholder="작업의 목적이나 관련 요구사항 코드(REQ-01)를 작성해 주세요." style="font-size:13.5px; height:80px; padding:10px 14px;"></textarea>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:14px;">
+        <div class="field">
+          <label class="label" for="newTaskSource" style="font-size:13px; font-weight:600; color:#334155;">출처 / 프로젝트</label>
+          <select id="newTaskSource" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
+            <option value="링코 서비스 고도화">링코 서비스 고도화</option>
+            <option value="모바일 앱 리뉴얼">모바일 앱 리뉴얼</option>
+            <option value="기능명세서 PRD">기능명세서 PRD</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="newTaskAssignee" style="font-size:13px; font-weight:600; color:#334155;">담당자</label>
+          <select id="newTaskAssignee" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
+            <option value="김">김기획 (김)</option>
+            <option value="이">이디자인 (이)</option>
+            <option value="박">박개발 (박)</option>
+            <option value="최">최QA (최)</option>
+          </select>
+        </div>
       </div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;">
-        <button class="button ghost" type="button" id="btnCancelAddTask">취소</button>
-        <button class="button primary-btn" type="submit">등록하기 →</button>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:16px;">
+        <div class="field">
+          <label class="label" for="newTaskDueDate" style="font-size:13px; font-weight:600; color:#334155;">마감일</label>
+          <input type="date" id="newTaskDueDate" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px;">
+        </div>
+        <div class="field">
+          <label class="label" for="newTaskStatus" style="font-size:13px; font-weight:600; color:#334155;">상태</label>
+          <select id="newTaskStatus" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
+            <option value="진행 중">진행 중</option>
+            <option value="검토 필요">검토 필요</option>
+            <option value="완료">완료</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:18px;">
+        <label class="label" for="newTaskBackground" style="font-size:13px; font-weight:600; color:#334155;">업무 배경 / 설명 (선택)</label>
+        <textarea class="textarea" id="newTaskBackground" placeholder="작업의 목적이나 세부 내용을 적어주세요." style="font-size:13px; height:60px; padding:8px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; resize:none;"></textarea>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="button ghost" type="button" id="btnCancelAddTask" style="padding:8px 16px; border-radius:8px;">취소</button>
+        <button class="button primary-btn" type="submit" style="padding:8px 18px; border-radius:8px; background:#4F46E5; color:#fff; font-weight:600;">저장하기</button>
       </div>
     </form>
   </div>
