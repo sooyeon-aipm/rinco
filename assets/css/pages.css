@@ -1335,11 +1335,10 @@
 /* Rinco Home Renewal: 2-Column Layout & Notion/Jira Style Task Database Table */
 /* ========================================================================== */
 .rinco-home-container {
-  display: flex;
-  gap: 24px;
+  display: block;
+  width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  align-items: flex-start;
   padding: 10px 0 40px;
 }
 
