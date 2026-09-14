@@ -264,6 +264,153 @@
   }
 
   // ========================================================
+  // Rinco Home Renewal & Notion/Jira Task Database Handler
+  // ========================================================
+  window.toggleHomeAiSidebar = function() {
+    const sidebar = document.getElementById("homeAiSidebar");
+    if (sidebar) sidebar.classList.toggle("collapsed");
+  };
+
+  window.LingoClickSidebarChip = function(btn) {
+    const text = btn?.dataset?.suggest || btn?.textContent?.trim() || "";
+    const input = document.getElementById("homeSidebarPromptInput");
+    if (input) {
+      input.value = text;
+      input.focus();
+    }
+  };
+
+  window.LingoSubmitHomeSidebarChat = function() {
+    const input = document.getElementById("homeSidebarPromptInput");
+    const text = input ? input.value.trim() : "";
+    if (!text) return;
+    window.LingoClickRecommendation("doc", text);
+  };
+
+  const defaultHomeTasks = [
+    { id: "home-task-1", title: "PRD 초안 검토 및 보완", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 11일", checked: false },
+    { id: "home-task-2", title: "디자인 요청서 전달", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "이", status: "검토 필요", dueDate: "9월 11일", checked: false },
+    { id: "home-task-3", title: "개발팀 피드백 확인", source: "링코 서비스 고도화", sourceColor: "green", assignee: "박", status: "완료", dueDate: "9월 12일", checked: false }
+  ];
+
+  let currentHomeStatusFilter = "전체";
+  let currentHomeAssigneeFilter = "전체";
+
+  function renderProjectHome() {
+    const tbody = document.getElementById("homeTaskTableBody");
+    if (!tbody) return;
+
+    const s = state();
+    let allTasks = [...defaultHomeTasks];
+
+    if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
+      s.tasks.forEach((t, idx) => {
+        allTasks.push({
+          id: `store-task-${idx}`,
+          title: t.name || t.title || "새 작업",
+          source: s.project?.name || "링코 서비스 고도화",
+          sourceColor: idx % 2 === 0 ? "green" : "purple",
+          assignee: t.assignee || "김",
+          status: t.status === "완료" ? "완료" : (t.status === "확인 대기" ? "검토 필요" : "진행 중"),
+          dueDate: t.dueDate || "9월 15일",
+          checked: t.status === "완료"
+        });
+      });
+    }
+
+    let filtered = allTasks.filter(t => {
+      if (currentHomeStatusFilter !== "전체" && t.status !== currentHomeStatusFilter) return false;
+      if (currentHomeAssigneeFilter !== "전체" && t.assignee !== currentHomeAssigneeFilter) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align:center; padding:24px; color:#94A3B8; font-size:13.5px;">
+            해당 조건의 작업 현황이 없습니다.
+          </td>
+        </tr>
+      `;
+    } else {
+      tbody.innerHTML = filtered.map(t => {
+        const statusClass = t.status === "진행 중" ? "doing" : (t.status === "검토 필요" ? "review" : "done");
+        const avatarClass = t.assignee === "김" ? "avatar-kim" : (t.assignee === "이" ? "avatar-lee" : "avatar-park");
+
+        return `
+          <tr data-task-id="${t.id}">
+            <td style="text-align:center;">
+              <span class="notion-check-circle ${t.checked ? 'checked' : ''}" onclick="window.toggleHomeTaskCheck('${t.id}')"></span>
+            </td>
+            <td style="font-weight:600; color:#0F172A;">${escapeHTML(t.title)}</td>
+            <td>
+              <span class="source-tag-badge ${t.sourceColor}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                </svg>
+                ${escapeHTML(t.source)}
+              </span>
+            </td>
+            <td>
+              <span class="avatar-circle ${avatarClass}">${escapeHTML(t.assignee)}</span>
+            </td>
+            <td>
+              <span class="status-pill-badge ${statusClass}">${escapeHTML(t.status)}</span>
+            </td>
+            <td style="color:#64748B; font-weight:500;">${escapeHTML(t.dueDate)}</td>
+            <td style="text-align:center; color:#94A3B8; cursor:pointer;">⋮</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Status Segment Tabs Click Event
+    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach(tab => {
+      tab.onclick = function() {
+        document.querySelectorAll(".status-segment-tabs .segment-tab").forEach(b => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
+        tab.classList.add("active");
+        tab.setAttribute("aria-selected", "true");
+        currentHomeStatusFilter = tab.dataset.statusFilter || "전체";
+        renderProjectHome();
+      };
+    });
+
+    // Assignee Filter Select Change Event
+    const assigneeSelect = document.getElementById("homeAssigneeFilter");
+    if (assigneeSelect && !assigneeSelect.dataset.bound) {
+      assigneeSelect.dataset.bound = "true";
+      assigneeSelect.onchange = function() {
+        currentHomeAssigneeFilter = assigneeSelect.value;
+        renderProjectHome();
+      };
+    }
+
+    // Keydown Listener for Left AI Sidebar Textarea (Enter send, Shift+Enter newline)
+    const sidebarInput = document.getElementById("homeSidebarPromptInput");
+    if (sidebarInput && !sidebarInput.dataset.bound) {
+      sidebarInput.dataset.bound = "true";
+      sidebarInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          window.LingoSubmitHomeSidebarChat();
+        }
+      });
+    }
+  }
+
+  window.toggleHomeTaskCheck = function(id) {
+    const item = defaultHomeTasks.find(t => t.id === id);
+    if (item) {
+      item.checked = !item.checked;
+      item.status = item.checked ? "완료" : "진행 중";
+      renderProjectHome();
+    }
+  };
+
+  // ========================================================
   // Onboarding 1: Project Setup
   // ========================================================
   function renderProjectSetupFields() {
