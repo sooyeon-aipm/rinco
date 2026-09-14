@@ -551,12 +551,29 @@
   function initProjectSetup() {
     renderProjectSetupFields();
 
-    $("#sourceFiles")?.addEventListener("change", (event) => {
-      const files = Array.from(event.target.files).map((file) => ({
+    $("#sourceFiles")?.addEventListener("change", async (event) => {
+      const rawFiles = Array.from(event.target.files);
+      const TEXT_EXTENSIONS = [".txt", ".md", ".json", ".csv"];
+      const MAX_EXCERPT_LENGTH = 3000;
+
+      const readFileText = (file) => {
+        const isTextFile = TEXT_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
+        if (!isTextFile) return Promise.resolve("");
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve(String(e.target.result || "").slice(0, MAX_EXCERPT_LENGTH));
+          reader.onerror = () => resolve("");
+          reader.readAsText(file);
+        });
+      };
+
+      const files = await Promise.all(rawFiles.map(async (file) => ({
         name: file.name,
         size: file.size,
-        type: file.type || "일반 파일"
-      }));
+        type: file.type || "일반 파일",
+        extracted_text: await readFileText(file)
+      })));
+
       save((draft) => {
         draft.project.sources = files;
         draft.project.uploadFailed = false;
@@ -742,7 +759,7 @@
       tasks: (s.tasks || []).slice(0, 8).map((item) => ({ title: item.name, status: item.status, background: item.background || "" })),
       reviews: (s.reviews || []).slice(0, 8).map((item) => ({ role: item.role, target: item.target, title: item.title, reason: item.reason, impact: item.impact, suggestion: item.suggestion, status: item.applied ? "applied" : "open" })),
       handoff: s.handoff?.status ? { recipient: s.handoff.recipient || "", message: s.handoff.message || "", status: s.handoff.status } : null,
-      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ name: item.name, type: item.type || "" })),
+      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ name: item.name, type: item.type || "", excerpt: item.extracted_text || "" })),
       recentConversation: homeConversationHistory.slice(-10)
     };
   }
