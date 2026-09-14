@@ -444,6 +444,47 @@
               </div>
             </section>
 
+            <!-- 메인 영역 문서 내용 확인 카드 (PRD & 기능명세서 프리뷰) -->
+            <section class="glass-panel" style="margin-top:24px; padding:24px; border-radius:20px;" aria-labelledby="docOverviewTitle">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <p class="eyebrow" style="margin-bottom:4px; font-weight:700; color:#2b6cb0;">DOCUMENT PREVIEW</p>
+                  <h2 id="docOverviewTitle" style="font-size:20px; font-weight:700; color:#202e46; margin:0;">현재 프로젝트 주요 문서</h2>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <a class="button primary-btn" href="#/document-draft" style="font-size:13px; text-decoration:none; padding:8px 14px;">📄 문서작성/편집으로 이동 →</a>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
+                <!-- Base PRD 카드 -->
+                <div class="solid-panel" style="padding:20px; border-radius:14px; background:rgba(255,255,255,0.85); border:1px solid #e2e8f0;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <span class="badge" style="background:#edf2f7; color:#2d3748; font-weight:600;">Base PRD</span>
+                    <span style="font-size:12px; color:#718096;" data-main-prd-status>v1.0 · 자동 저장됨</span>
+                  </div>
+                  <h3 style="font-size:16px; font-weight:700; margin:0 0 8px; color:#1a202c;" data-main-prd-title>18개 구획 Base PRD</h3>
+                  <p style="font-size:13.5px; color:#4a5568; line-height:1.5; margin-bottom:14px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;" data-main-prd-snippet>
+                    프로젝트 목표, 6가지 정보 상태 태그(프로젝트_확정, 조사_검증됨, 미검증_가설 등), 타겟 사용자 및 주요 문제/요구사항 명세가 체계적으로 매핑된 Base PRD 문서입니다.
+                  </p>
+                  <a class="button ghost-btn full" href="#/document-draft" data-doc-type="PRD" style="text-decoration:none; text-align:center; display:block; font-size:13px; font-weight:600;">PRD 전체 내용 확인 →</a>
+                </div>
+
+                <!-- 기능명세서 카드 -->
+                <div class="solid-panel" style="padding:20px; border-radius:14px; background:rgba(255,255,255,0.85); border:1px solid #e2e8f0;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <span class="badge" style="background:#ebf8ff; color:#2b6cb0; font-weight:600;">기능명세서</span>
+                    <span style="font-size:12px; color:#718096;" data-main-spec-status>초안 완결 · v1.0</span>
+                  </div>
+                  <h3 style="font-size:16px; font-weight:700; margin:0 0 8px; color:#1a202c;" data-main-spec-title>상세 기능 명세서</h3>
+                  <p style="font-size:13.5px; color:#4a5568; line-height:1.5; margin-bottom:14px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;" data-main-spec-snippet>
+                    기능 목적, 정상 흐름, 요구사항 명세, 예외 및 오류 처리, 상태 전이, 테스트 인수 기준 등 직무 간 협업에 필요한 기능 명세입니다.
+                  </p>
+                  <a class="button ghost-btn full" href="#/document-draft" data-doc-type="기능명세서" style="text-decoration:none; text-align:center; display:block; font-size:13px; font-weight:600;">기능명세서 전체 내용 확인 →</a>
+                </div>
+              </div>
+            </section>
+
             <!-- AI Recommendations Section -->
             <section class="recommendations-section" aria-labelledby="recTitle">
               <div class="rec-section-header">
