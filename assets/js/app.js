@@ -264,6 +264,282 @@
   }
 
   // ========================================================
+  // Rinco Home Renewal & Notion/Jira Task Database Handler
+  // ========================================================
+  window.toggleHomeAiSidebar = function() {
+    const sidebar = document.getElementById("homeAiSidebar");
+    if (sidebar) sidebar.classList.toggle("collapsed");
+  };
+
+  window.LingoClickSidebarChip = function(btn) {
+    const text = btn?.dataset?.suggest || btn?.textContent?.trim() || "";
+    const input = document.getElementById("homeSidebarPromptInput");
+    if (input) {
+      input.value = text;
+      input.focus();
+    }
+  };
+
+  window.LingoSubmitHomeSidebarChat = function() {
+    const input = document.getElementById("homeSidebarPromptInput");
+    const text = input ? input.value.trim() : "";
+    if (!text) return;
+    window.LingoClickRecommendation("doc", text);
+  };
+
+  const defaultHomeTasks = [
+    { id: "home-task-1", title: "PRD 초안 검토 및 보완", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 11일", checked: false },
+    { id: "home-task-2", title: "디자인 요청서 전달", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "이", status: "검토 필요", dueDate: "9월 11일", checked: false },
+    { id: "home-task-3", title: "개발팀 피드백 확인", source: "링코 서비스 고도화", sourceColor: "green", assignee: "박", status: "완료", dueDate: "9월 12일", checked: false },
+    { id: "home-task-4", title: "REST API 엔드포인트 연동 검토", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 14일", checked: false },
+    { id: "home-task-5", title: "QA 예외 테스트 케이스 점검", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "박", status: "검토 필요", dueDate: "9월 13일", checked: false }
+  ];
+
+  let currentHomeStatusFilter = "전체";
+  let currentHomeAssigneeFilter = "전체";
+
+  window.selectHomeStatusFilter = function(btn) {
+    if (!btn) return;
+    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+    currentHomeStatusFilter = btn.dataset.statusFilter || btn.textContent.trim() || "전체";
+    renderProjectHome();
+  };
+
+  function renderProjectHome() {
+    const tbody = document.getElementById("homeTaskTableBody");
+    if (!tbody) return;
+
+    // Sync tab button UI states with currentHomeStatusFilter
+    document.querySelectorAll(".status-segment-tabs .segment-tab").forEach((tab) => {
+      const isSelected = (tab.dataset.statusFilter || tab.textContent.trim()) === currentHomeStatusFilter;
+      tab.classList.toggle("active", isSelected);
+      tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+    });
+
+    const s = state();
+    let allTasks = [];
+
+    // Store tasks normalized
+    if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
+      s.tasks.forEach((t, idx) => {
+        const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.assignee || "김");
+        const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "링코 서비스 고도화");
+        const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
+
+        allTasks.push({
+          id: t.id || `store-task-${idx}`,
+          title: t.title || t.name || "새 작업",
+          source: sourceName,
+          sourceColor: sourceColor,
+          assignee: initial,
+          status: t.status || (t.isCompleted ? "완료" : "진행 중"),
+          dueDate: t.dueDate || "9월 15일",
+          checked: !!t.isCompleted || t.status === "완료"
+        });
+      });
+    }
+
+    // Default mock tasks merged
+    defaultHomeTasks.forEach((dt) => {
+      if (!allTasks.some((t) => t.id === dt.id || t.title === dt.title)) {
+        allTasks.push(dt);
+      }
+    });
+
+    let filtered = allTasks.filter(t => {
+      if (currentHomeStatusFilter !== "전체" && t.status !== currentHomeStatusFilter) return false;
+      if (currentHomeAssigneeFilter !== "전체" && t.assignee !== currentHomeAssigneeFilter) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align:center; padding:28px; color:#94A3B8; font-size:13.5px; font-weight:500;">
+            '${escapeHTML(currentHomeStatusFilter)}' 상태에 해당하는 작업 현황이 없습니다.
+          </td>
+        </tr>
+      `;
+    } else {
+      tbody.innerHTML = filtered.map(t => {
+        const statusClass = t.status === "진행 중" ? "doing" : (t.status === "검토 필요" ? "review" : "done");
+        const avatarClass = t.assignee === "김" ? "avatar-kim" : (t.assignee === "이" ? "avatar-lee" : "avatar-park");
+
+        return `
+          <tr data-task-id="${t.id}">
+            <td style="text-align:center;">
+              <span class="notion-check-circle ${t.checked ? 'checked' : ''}" onclick="window.toggleHomeTaskCheck('${t.id}')"></span>
+            </td>
+            <td style="font-weight:600; color:#0F172A; ${t.checked ? 'text-decoration:line-through; color:#94A3B8;' : ''}">${escapeHTML(t.title)}</td>
+            <td>
+              <span class="source-tag-badge ${t.sourceColor}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                </svg>
+                ${escapeHTML(t.source)}
+              </span>
+            </td>
+            <td>
+              <span class="avatar-circle ${avatarClass}">${escapeHTML(t.assignee)}</span>
+            </td>
+            <td>
+              <span class="status-pill-badge ${statusClass}">${escapeHTML(t.status)}</span>
+            </td>
+            <td style="color:#64748B; font-weight:500;">${escapeHTML(t.dueDate)}</td>
+            <td style="text-align:center; color:#94A3B8; cursor:pointer;">⋮</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Assignee Filter Select Change Event
+    const assigneeSelect = document.getElementById("homeAssigneeFilter");
+    if (assigneeSelect && !assigneeSelect.dataset.bound) {
+      assigneeSelect.dataset.bound = "true";
+      assigneeSelect.onchange = function() {
+        currentHomeAssigneeFilter = assigneeSelect.value;
+        renderProjectHome();
+      };
+    }
+
+    // Bind Create Task Modal Events
+    bindCreateTaskModalEvents();
+  }
+
+  window.renderProjectHome = renderProjectHome;
+
+  function bindCreateTaskModalEvents() {
+    const btnOpen = document.getElementById("btnOpenCreateTaskModal");
+    const modal = document.getElementById("addTaskModal");
+    const backdrop = document.getElementById("addTaskModalBackdrop");
+    const btnClose = document.getElementById("btnCloseAddTaskModal");
+    const btnCancel = document.getElementById("btnCancelAddTask");
+    const form = document.getElementById("addTaskForm");
+
+    const openModal = () => {
+      if (modal) modal.style.display = "block";
+      if (backdrop) backdrop.style.display = "block";
+      const nameInput = document.getElementById("newTaskName");
+      if (nameInput) {
+        nameInput.value = "";
+        nameInput.focus();
+      }
+    };
+
+    const closeModal = () => {
+      if (modal) modal.style.display = "none";
+      if (backdrop) backdrop.style.display = "none";
+      if (form) form.reset();
+    };
+
+    if (btnOpen && !btnOpen.dataset.bound) {
+      btnOpen.dataset.bound = "true";
+      btnOpen.addEventListener("click", openModal);
+    }
+    if (btnClose && !btnClose.dataset.bound) {
+      btnClose.dataset.bound = "true";
+      btnClose.addEventListener("click", closeModal);
+    }
+    if (btnCancel && !btnCancel.dataset.bound) {
+      btnCancel.dataset.bound = "true";
+      btnCancel.addEventListener("click", closeModal);
+    }
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = "true";
+      backdrop.addEventListener("click", closeModal);
+    }
+
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "true";
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = document.getElementById("newTaskName")?.value?.trim();
+        if (!title) {
+          alert("진행할 작업명을 입력해 주세요.");
+          return;
+        }
+
+        const sourceName = document.getElementById("newTaskSource")?.value || "링코 서비스 고도화";
+        const assigneeInitial = document.getElementById("newTaskAssignee")?.value || "김";
+        const dueDateRaw = document.getElementById("newTaskDueDate")?.value;
+        const statusVal = document.getElementById("newTaskStatus")?.value || "진행 중";
+
+        let formattedDueDate = "9월 30일";
+        if (dueDateRaw) {
+          const d = new Date(dueDateRaw);
+          if (!isNaN(d.getTime())) {
+            formattedDueDate = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+          }
+        }
+
+        const initialRoleMap = { "김": "기획자", "이": "디자이너", "박": "개발자", "최": "QA" };
+
+        const newTask = {
+          id: `task-${crypto.randomUUID()}`,
+          projectId: state().project?.id || "p1",
+          title: title,
+          status: statusVal,
+          isCompleted: statusVal === "완료",
+          dueDate: formattedDueDate,
+          priority: "보통",
+          source: {
+            id: "manual-src",
+            name: sourceName,
+            type: "project",
+            themeColor: sourceName.includes("모바일") ? "purple" : "green"
+          },
+          assignee: {
+            id: `u-${assigneeInitial}`,
+            name: `${assigneeInitial}담당자`,
+            initial: assigneeInitial,
+            avatarColor: assigneeInitial === "김" ? "#10B981" : (assigneeInitial === "이" ? "#8B5CF6" : "#3B82F6"),
+            role: initialRoleMap[assigneeInitial] || "담당자"
+          },
+          originType: "manual",
+          sortOrder: 0
+        };
+
+        if (window.LingoTaskSync && typeof window.LingoTaskSync.upsertTask === "function") {
+          await window.LingoTaskSync.upsertTask(newTask);
+        } else {
+          save((draft) => {
+            if (!draft.tasks) draft.tasks = [];
+            draft.tasks.unshift(newTask);
+          });
+        }
+
+        closeModal();
+        renderProjectHome();
+      });
+    }
+  }
+
+  window.toggleHomeTaskCheck = function(id) {
+    const defaultItem = defaultHomeTasks.find(t => t.id === id);
+    if (defaultItem) {
+      defaultItem.checked = !defaultItem.checked;
+      defaultItem.status = defaultItem.checked ? "완료" : "진행 중";
+    }
+
+    save((draft) => {
+      if (!draft.tasks) return;
+      const target = draft.tasks.find((t) => t.id === id);
+      if (target) {
+        target.isCompleted = !target.isCompleted;
+        target.status = target.isCompleted ? "완료" : "진행 중";
+      }
+    });
+
+    renderProjectHome();
+  };
+
+
+  // ========================================================
   // Onboarding 1: Project Setup
   // ========================================================
   function renderProjectSetupFields() {
@@ -275,12 +551,29 @@
   function initProjectSetup() {
     renderProjectSetupFields();
 
-    $("#sourceFiles")?.addEventListener("change", (event) => {
-      const files = Array.from(event.target.files).map((file) => ({
+    $("#sourceFiles")?.addEventListener("change", async (event) => {
+      const rawFiles = Array.from(event.target.files);
+      const TEXT_EXTENSIONS = [".txt", ".md", ".json", ".csv"];
+      const MAX_EXCERPT_LENGTH = 3000;
+
+      const readFileText = (file) => {
+        const isTextFile = TEXT_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
+        if (!isTextFile) return Promise.resolve("");
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve(String(e.target.result || "").slice(0, MAX_EXCERPT_LENGTH));
+          reader.onerror = () => resolve("");
+          reader.readAsText(file);
+        });
+      };
+
+      const files = await Promise.all(rawFiles.map(async (file) => ({
         name: file.name,
         size: file.size,
-        type: file.type || "일반 파일"
-      }));
+        type: file.type || "일반 파일",
+        extracted_text: await readFileText(file)
+      })));
+
       save((draft) => {
         draft.project.sources = files;
         draft.project.uploadFailed = false;
@@ -466,7 +759,7 @@
       tasks: (s.tasks || []).slice(0, 8).map((item) => ({ title: item.name, status: item.status, background: item.background || "" })),
       reviews: (s.reviews || []).slice(0, 8).map((item) => ({ role: item.role, target: item.target, title: item.title, reason: item.reason, impact: item.impact, suggestion: item.suggestion, status: item.applied ? "applied" : "open" })),
       handoff: s.handoff?.status ? { recipient: s.handoff.recipient || "", message: s.handoff.message || "", status: s.handoff.status } : null,
-      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ name: item.name, type: item.type || "" })),
+      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ name: item.name, type: item.type || "", excerpt: item.extracted_text || "" })),
       recentConversation: homeConversationHistory.slice(-10)
     };
   }
@@ -3585,7 +3878,14 @@ ${currentPathStr}
 
   function initDraft() {
     renderDocument();
-    $("[data-review-start]")?.addEventListener("click", () => navigate("role-review"));
+    $("[data-review-start]")?.addEventListener("click", async () => {
+      if (window.LingoTaskSync) {
+        await window.LingoTaskSync.handleFlowEvent("DOC_DRAFT_COMPLETED", {
+          documentTitle: state().document?.title || "기능명세서"
+        });
+      }
+      navigate("role-review");
+    });
 
     // 사이드바 AI 문서작성 하위 메뉴 클릭 이벤트 (PRD / 기능명세서 전환)
     $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
@@ -4252,19 +4552,27 @@ ${currentPathStr}
 
   function initHandoff() {
     renderHandoff();
-    $("[data-run-handoff]")?.addEventListener("click", () => {
+    $("[data-run-handoff]")?.addEventListener("click", async () => {
       save((draft) => {
         draft.handoff.status = "전달 완료";
         draft.handoff.recipient = $("#recipient") ? $("#recipient").value.trim() : "";
         draft.handoff.message = $("#handoffMessage") ? $("#handoffMessage").value.trim() : "";
-        const task = draft.tasks.find((item) => item.name.includes("기능명세서") || item.name.includes("기능정의서"));
+        const task = draft.tasks.find((item) => item.name?.includes("기능명세서") || item.title?.includes("기능명세서"));
         if (task) {
-          task.status = "전달 완료";
+          task.status = "완료";
+          task.isCompleted = true;
           task.updated = "방금 전";
         }
       });
+
+      if (window.LingoTaskSync) {
+        await window.LingoTaskSync.handleFlowEvent("HANDOFF_SENT", {
+          documentTitle: state().document?.title || "기능명세서"
+        });
+      }
+
       const live = $("#handoffLive");
-      if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 전달 완료로 변경되었습니다.";
+      if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 '완료' 및 신규 수신팀 태스크로 실시간 동기화되었습니다.";
       const btn = $("[data-run-handoff]");
       if (btn) btn.disabled = true;
     });

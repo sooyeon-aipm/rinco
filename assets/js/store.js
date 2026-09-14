@@ -132,4 +132,147 @@
       return load();
     }
   };
+
+  /**
+   * 유저 플로우 3단계(문서작성 ➔ 직무검토 ➔ 업무전달) ↔ 작업 현황 자동 동기화 헬퍼
+   */
+  window.LingoTaskSync = {
+    async handleFlowEvent(eventType, payload = {}) {
+      const store = window.LingoStore;
+      const s = store.get();
+      const projectId = payload.projectId || s.project?.id || "p1";
+      const projName = s.project?.name || "링코 서비스 고도화";
+      const docTitle = payload.documentTitle || s.document?.title || "PRD";
+      const documentId = payload.documentId || "doc-1";
+
+      switch (eventType) {
+        // 1. AI 문서 초안 작성 시작 / 완료 시
+        case "DOC_DRAFT_CREATED":
+        case "DOC_DRAFT_COMPLETED": {
+          await this.upsertTask({
+            id: `task-doc-${documentId}`,
+            projectId,
+            documentId,
+            title: `${docTitle} 초안 검토 및 보완`,
+            status: eventType === "DOC_DRAFT_COMPLETED" ? "검토 필요" : "진행 중",
+            isCompleted: false,
+            originType: "prd_derivation",
+            source: { id: documentId, name: projName, type: "document", themeColor: "green" },
+            assignee: { id: "u1", name: s.user?.name || "김기획", initial: (s.user?.name || "김")[0], avatarColor: "#10B981", role: s.user?.role || "기획자" },
+            dueDate: payload.dueDate || "9월 20일",
+            priority: "보통"
+          });
+          break;
+        }
+
+        // 2. 직무별 검토 피드백 생성 시
+        case "REVIEW_FEEDBACK_ADDED": {
+          const role = payload.role || "디자이너";
+          const initialMap = { "기획자": "김", "디자이너": "이", "개발자": "박", "QA": "최" };
+          const colorMap = { "기획자": "#10B981", "디자이너": "#8B5CF6", "개발자": "#3B82F6", "QA": "#F59E0B" };
+
+          await this.upsertTask({
+            id: `task-review-${role}-${Date.now()}`,
+            projectId,
+            documentId,
+            title: payload.taskTitle || `${docTitle} ${role} 관점 피드백 확인`,
+            status: "검토 필요",
+            isCompleted: false,
+            originType: "review_action",
+            source: { id: documentId, name: projName, type: "document", themeColor: "purple" },
+            assignee: {
+              id: `u-${role}`,
+              name: `${role} 담당자`,
+              initial: initialMap[role] || "이",
+              avatarColor: colorMap[role] || "#8B5CF6",
+              role: role
+            },
+            dueDate: payload.dueDate || "9월 22일",
+            priority: "높음"
+          });
+          break;
+        }
+
+        // 3. 직무 피드백 반영 / 확인 완료 시
+        case "REVIEW_FEEDBACK_APPLIED": {
+          await this.updateTaskStatusByDocument(documentId, "검토 필요", "완료");
+          break;
+        }
+
+        // 4. 업무 전달 (Handoff / Slack) 완료 시
+        case "HANDOFF_SENT": {
+          // 기존 검토 태스크 일괄 완료 처리
+          await this.updateTaskStatusByDocument(documentId, "진행 중", "완료");
+          await this.updateTaskStatusByDocument(documentId, "검토 필요", "완료");
+
+          // 수신팀을 위한 신규 실행 태스크 등록
+          await this.upsertTask({
+            id: `task-handoff-${Date.now()}`,
+            projectId,
+            documentId,
+            title: `${docTitle} 개발 착수 및 구현`,
+            status: "진행 중",
+            isCompleted: false,
+            originType: "prd_derivation",
+            source: { id: documentId, name: projName, type: "project", themeColor: "blue" },
+            assignee: { id: "u-dev", name: "개발팀", initial: "박", avatarColor: "#3B82F6", role: "개발자" },
+            dueDate: payload.dueDate || "9월 25일",
+            priority: "긴급"
+          });
+          break;
+        }
+      }
+
+      if (typeof window.renderProjectHome === "function") {
+        window.renderProjectHome();
+      }
+    },
+
+    async upsertTask(taskData) {
+      const store = window.LingoStore;
+      store.update((draft) => {
+        if (!draft.tasks) draft.tasks = [];
+        const existingIdx = draft.tasks.findIndex((t) => t.id === taskData.id || (t.documentId && t.documentId === taskData.documentId && t.title === taskData.title));
+        if (existingIdx >= 0) {
+          draft.tasks[existingIdx] = { ...draft.tasks[existingIdx], ...taskData };
+        } else {
+          draft.tasks.unshift({ sortOrder: draft.tasks.length, ...taskData });
+        }
+      });
+
+      if (window.LingoSupabase) {
+        try {
+          const s = store.get();
+          await window.LingoSupabase.client.from("tasks").upsert({
+            id: taskData.id,
+            project_id: taskData.projectId || s.project?.id || null,
+            title: taskData.title,
+            status: taskData.status || "진행 중",
+            is_completed: taskData.isCompleted || false,
+            due_date: taskData.dueDate || null,
+            priority: taskData.priority || "보통",
+            origin_type: taskData.originType || "manual"
+          });
+        } catch (err) {
+          console.warn("[LingoTaskSync] Supabase task upsert fallback", err);
+        }
+      }
+    },
+
+    async updateTaskStatusByDocument(documentId, fromStatus, toStatus) {
+      const store = window.LingoStore;
+      store.update((draft) => {
+        if (!draft.tasks) return;
+        draft.tasks.forEach((t) => {
+          if (t.documentId === documentId || t.source?.id === documentId) {
+            if (!fromStatus || t.status === fromStatus) {
+              t.status = toStatus;
+              if (toStatus === "완료") t.isCompleted = true;
+            }
+          }
+        });
+      });
+    }
+  };
 })();
+
