@@ -109,7 +109,7 @@
       expires_at: Date.now() + Number(params.get("expires_in") || 3600) * 1000
     };
     persistSession(nextSession);
-    history.replaceState({}, document.title, `${location.pathname}${location.search.replace(/[?&]auth_callback=1/, "") || ""}#/dashboard`);
+    history.replaceState({}, document.title, `${location.pathname}${location.search.replace(/[?&]auth_callback=1/, "") || ""}#/home`);
     return nextSession;
   }
 
@@ -174,8 +174,13 @@
 
   async function saveTask(task, state) {
     if (!user) return false;
-    const projectId = task.projectId || state?.project?.id || "";
-    if (!isUuid(projectId)) throw new Error("업무를 저장할 프로젝트 ID가 올바르지 않습니다.");
+    let projectId = task.projectId || state?.project?.id || "";
+    if (!isUuid(projectId)) {
+      if (!state?.project?.name) throw new Error("업무를 저장할 프로젝트가 없습니다.");
+      await syncState(state);
+      projectId = state.project.id;
+      task.projectId = projectId;
+    }
     const taskId = dbId(task);
     await upsert("tasks", {
       id: taskId,
@@ -209,12 +214,30 @@
     await upsert("profiles", profile);
     await upsert("projects", { id: state.project.id, owner_id: user.id, name: state.project.name, goal: state.project.goal || "", status: "active" });
     await upsert("project_members", { project_id: state.project.id, user_id: user.id, access_level: state.user.access || "팀원", project_role: state.user.role || "기획자", responsibility: state.user.responsibility || "" }, "project_id,user_id");
+    await Promise.all((state.project.sources || []).map((source) => upsert("project_sources", {
+      id: dbId(source), project_id: state.project.id, uploaded_by: user.id,
+      file_name: source.name, file_type: source.type || null, file_size: Number(source.size || 0),
+      extracted_text: source.extracted_text || null
+    })));
     const document = state.document;
-    await upsert("documents", {
-      id: document.id, project_id: state.project.id, created_by: user.id, title: document.title || `${state.project.name} 기능명세서`,
-      document_type: document.docType || "기능명세서", version: document.version || "v1.0", status: "draft",
-      overview: document.sections?.overview || "", user_flow: document.sections?.flow || "", done_criteria: document.sections?.done || ""
-    });
+    const documents = [state.prdDocument, state.funcSpecDocument, document]
+      .filter(Boolean)
+      .reduce((items, item) => {
+        const type = ["기능명세서", "기능정의서", "feature_spec"].includes(item.docType) ? "기능정의서" : "PRD";
+        item.docType = type;
+        const index = items.findIndex((candidate) => (candidate.docType || "PRD") === type);
+        if (index === -1) items.push(item); else items[index] = item;
+        return items;
+      }, []);
+    await Promise.all(documents.map((item) => {
+      if (!isUuid(item.id)) item.id = newId();
+      return upsert("documents", {
+        id: item.id, project_id: state.project.id, created_by: user.id, title: item.title || `${state.project.name} ${item.docType || "PRD"}`,
+        document_type: item.docType || "PRD", version: item.version || "v1.0", status: "draft",
+        overview: item.sections?.overview || "", user_flow: item.sections?.flow || "", done_criteria: item.sections?.done || "",
+        content: { markdownContent: item.markdownContent || "", renderedHtml: item.renderedHtml || null, sections: item.sections || {}, confirmedNotes: item.confirmedNotes || [] }
+      });
+    }));
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {
       id: dbId(item), document_id: document.id, requirement_code: item.id, title: item.title, body: item.body || "", is_confirmed: Boolean(item.confirmed), sort_order: index
     })));
@@ -233,18 +256,25 @@
     window.LingoStore?.set(state);
   }
 
-  async function loadWorkspace() {
+  async function listProjects() {
+    if (!user) return [];
+    return select("projects", `select=id,name,goal,status,updated_at&status=eq.active&order=updated_at.desc`);
+  }
+
+  async function loadWorkspace(projectId) {
     if (!user) return false;
-    const projects = await select("projects", `select=*&owner_id=eq.${user.id}&status=eq.active&order=updated_at.desc&limit=1`);
+    if (!isUuid(projectId)) return false;
+    const projects = await select("projects", `select=*&id=eq.${projectId}&status=eq.active&limit=1`);
     const project = projects[0];
     if (!project) return false;
-    const [profileRows, documents, tasks, handoffs] = await Promise.all([
+    const [profileRows, documents, tasks, handoffs, sourceRows] = await Promise.all([
       select("profiles", `select=*&id=eq.${user.id}`),
-      select("documents", `select=*&project_id=eq.${project.id}&order=updated_at.desc&limit=1`),
+      select("documents", `select=*&project_id=eq.${project.id}&order=updated_at.desc`),
       select("tasks", `select=*&project_id=eq.${project.id}&order=updated_at.desc`),
-      select("handoffs", `select=*&project_id=eq.${project.id}&order=updated_at.desc&limit=1`)
+      select("handoffs", `select=*&project_id=eq.${project.id}&order=updated_at.desc&limit=1`),
+      select("project_sources", `select=*&project_id=eq.${project.id}&order=created_at.asc`)
     ]);
-    const document = documents[0];
+    const document = documents.find((item) => item.document_type === "PRD") || documents[0];
     const [requirements, reviews] = document ? await Promise.all([
       select("document_requirements", `select=*&document_id=eq.${document.id}&order=sort_order.asc`),
       select("review_items", `select=*&document_id=eq.${document.id}&order=created_at.asc`)
@@ -256,15 +286,31 @@
       const primaryRole = profile.primary_role || draft.user.role || "기획자";
       const cachedRoles = Array.isArray(draft.user.roles) ? draft.user.roles.filter(Boolean) : [];
       draft.user = { name: profile.name || user.user_metadata?.full_name || user.email || "사용자", access: profile.access_level || "팀원", role: primaryRole, roles: cachedRoles.length ? cachedRoles : [primaryRole], responsibility: profile.responsibility || "" };
-      draft.project = { ...draft.project, id: project.id, name: project.name, goal: project.goal, sources: draft.project.sources || [] };
+      draft.project = {
+        ...draft.project, id: project.id, name: project.name, goal: project.goal,
+        sources: sourceRows.map((item) => ({ dbId: item.id, id: item.id, name: item.file_name, type: item.file_type || "", size: item.file_size || 0, extracted_text: item.extracted_text || "" }))
+      };
       if (project.screen_spec && typeof project.screen_spec === "object" && !Array.isArray(project.screen_spec)) {
         draft.screenSpec = structuredClone(project.screen_spec);
       }
       if (document) {
+        const content = document.content && typeof document.content === "object" ? document.content : {};
         draft.document = {
-          ...draft.document, id: document.id, title: document.title, version: document.version, status: document.status,
-          sections: { overview: document.overview || "", flow: document.user_flow || "", done: document.done_criteria || "", exceptions: draft.document.sections?.exceptions || [], requirements: requirements.map((item) => ({ dbId: item.id, id: item.requirement_code, title: item.title, body: item.body || "", confirmed: item.is_confirmed })) },
-          confirmedNotes: draft.document.confirmedNotes || []
+          ...draft.document, id: document.id, title: document.title, docType: document.document_type || "PRD", version: document.version, status: document.status,
+          markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
+          sections: content.sections || { overview: document.overview || "", flow: document.user_flow || "", done: document.done_criteria || "", exceptions: [], requirements: requirements.map((item) => ({ dbId: item.id, id: item.requirement_code, title: item.title, body: item.body || "", confirmed: item.is_confirmed })) },
+          confirmedNotes: content.confirmedNotes || []
+        };
+      }
+      const featureDocument = documents.find((item) => ["기능명세서", "기능정의서", "feature_spec"].includes(item.document_type));
+      if (document?.document_type === "PRD") draft.prdDocument = structuredClone(draft.document);
+      if (featureDocument) {
+        const content = featureDocument.content && typeof featureDocument.content === "object" ? featureDocument.content : {};
+        draft.funcSpecDocument = {
+          id: featureDocument.id, title: featureDocument.title, docType: "기능정의서", version: featureDocument.version, status: featureDocument.status,
+          markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
+          sections: content.sections || { overview: featureDocument.overview || "", flow: featureDocument.user_flow || "", done: featureDocument.done_criteria || "", exceptions: [], requirements: [] },
+          confirmedNotes: content.confirmedNotes || []
         };
       }
       draft.tasks = tasks.map((item) => ({ dbId: item.id, id: item.id, status: item.status, name: item.title, title: item.title, background: item.background || "", owner: draft.user.name, updated: "저장됨", priority: item.priority || "보통", originType: item.origin_type || "manual", isCompleted: Boolean(item.is_completed), sortOrder: Number(item.sort_order || 0), dueDate: item.due_date || "" }));
@@ -282,5 +328,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, loadWorkspace, autoSaveDebounced };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listProjects, loadWorkspace, autoSaveDebounced };
 })();

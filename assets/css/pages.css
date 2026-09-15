@@ -1364,6 +1364,12 @@ body[data-route="onboarding-role"] #main {
 
 .task-rec-add:hover:not(:disabled) { filter: brightness(1.04); }
 .task-rec-add:disabled { cursor: default; opacity: 0.68; }
+
+.project-picker { width:min(100%, 680px); margin:28px auto 0; text-align:left; }
+.project-picker h2 { margin:0 0 10px; font-size:17px; }
+.project-picker-list { display:grid; gap:8px; }
+.project-picker-list .button { display:flex; align-items:flex-start; flex-direction:column; gap:4px; padding:14px 16px; text-align:left; }
+.project-picker-list .button span { color:var(--color-text-secondary); font-size:13px; }
 .task-rec-add.is-added { border-color: rgba(70, 85, 112, 0.16); background: rgba(70, 85, 112, 0.08); color: var(--color-text-secondary); }
 .task-rec-add.is-error { border-color: rgba(190, 52, 52, 0.22); background: rgba(190, 52, 52, 0.08); color: #963c3c; }
 

@@ -270,9 +270,14 @@
         try {
           await window.LingoSupabase.saveTask(normalizedTask, next);
         } catch (error) {
-          store.set(before);
+          // 원격 동기화가 일시적으로 실패해도 방금 추가한 업무는 화면에 유지한다.
+          // 이후 전체 워크스페이스 자동 동기화가 재시도한다.
+          window.LingoSupabase.autoSaveDebounced("taskSyncRetry", () => {
+            window.LingoSupabase.syncState(next).catch((syncError) => {
+              console.warn("[LingoTaskSync] Supabase task 재동기화 실패", syncError);
+            });
+          });
           console.warn("[LingoTaskSync] Supabase task 저장 실패", error);
-          throw error;
         }
       }
 

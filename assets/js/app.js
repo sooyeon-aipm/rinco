@@ -208,8 +208,8 @@
       }
     });
 
-    // Update active nav link states in Sidebar and Topbar
-    $$("#sidebarNavList .nav-link, #topbarNav a, .mobile-sheet .nav-link").forEach((link) => {
+    // Update active nav link states in sidebar and mobile navigation.
+    $$("#sidebarNavList .nav-link, .mobile-sheet .nav-link").forEach((link) => {
       const linkRoute = link.dataset.route;
       if (linkRoute === navigationRoute) {
         link.setAttribute("aria-current", "page");
@@ -262,12 +262,13 @@
       if (docSubmenu) docSubmenu.style.display = "none";
     } else if (route === "document-draft") {
       frame?.style.removeProperty("--sidebar");
-      sidebar?.classList.remove("sidebar-chat-mode");
-      if (sidebarNav) sidebarNav.style.display = "block";
-      if (sidebarHomeChat) sidebarHomeChat.style.display = "none";
+      sidebar?.classList.add("sidebar-chat-mode");
+      if (sidebarNav) sidebarNav.style.display = "none";
+      if (sidebarHomeChat) sidebarHomeChat.style.display = "flex";
       if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "inline-flex";
       if (docSubmenu) docSubmenu.style.display = "flex";
       updateSidebarDocSubmenu();
+      configureDocumentAgent(s);
     } else {
       frame?.style.removeProperty("--sidebar");
       sidebar?.classList.remove("sidebar-chat-mode");
@@ -278,6 +279,7 @@
     }
 
     // Trigger page-specific re-renders
+    if (route === "home") renderProjectPicker();
     if (route === "onboarding-project") renderProjectSetupFields();
     if (route === "onboarding-role") renderRoleSetupFields();
     if (route === "dashboard") renderProjectHome();
@@ -324,14 +326,6 @@
     window.LingoClickRecommendation("doc", text);
   };
 
-  const defaultHomeTasks = [
-    { id: "home-task-1", title: "PRD 초안 검토 및 보완", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 11일", checked: false },
-    { id: "home-task-2", title: "디자인 요청서 전달", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "이", status: "검토 필요", dueDate: "9월 11일", checked: false },
-    { id: "home-task-3", title: "개발팀 피드백 확인", source: "링코 서비스 고도화", sourceColor: "green", assignee: "박", status: "완료", dueDate: "9월 12일", checked: false },
-    { id: "home-task-4", title: "REST API 엔드포인트 연동 검토", source: "링코 서비스 고도화", sourceColor: "green", assignee: "김", status: "진행 중", dueDate: "9월 14일", checked: false },
-    { id: "home-task-5", title: "QA 예외 테스트 케이스 점검", source: "모바일 앱 리뉴얼", sourceColor: "purple", assignee: "박", status: "검토 필요", dueDate: "9월 13일", checked: false }
-  ];
-
   let currentHomeStatusFilter = "전체";
   let currentHomeAssigneeFilter = "전체";
 
@@ -348,6 +342,8 @@
   };
 
   function renderProjectHome() {
+    const s = state();
+    setText("#projectTitle", `${s.project.name || "프로젝트"} 워크스페이스`);
     const tbody = document.getElementById("homeTaskTableBody");
     if (!tbody) return;
 
@@ -358,14 +354,13 @@
       tab.setAttribute("aria-selected", isSelected ? "true" : "false");
     });
 
-    const s = state();
     let allTasks = [];
 
     // Store tasks normalized
     if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
       s.tasks.forEach((t, idx) => {
         const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.assignee || "김");
-        const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "링코 서비스 고도화");
+        const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "현재 프로젝트");
         const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
 
         allTasks.push({
@@ -380,13 +375,6 @@
         });
       });
     }
-
-    // Default mock tasks merged
-    defaultHomeTasks.forEach((dt) => {
-      if (!allTasks.some((t) => t.id === dt.id || t.title === dt.title)) {
-        allTasks.push(dt);
-      }
-    });
 
     let filtered = allTasks.filter(t => {
       if (currentHomeStatusFilter !== "전체" && t.status !== currentHomeStatusFilter) return false;
@@ -436,12 +424,17 @@
 
     // Assignee Filter Select Change Event
     const assigneeSelect = document.getElementById("homeAssigneeFilter");
-    if (assigneeSelect && !assigneeSelect.dataset.bound) {
-      assigneeSelect.dataset.bound = "true";
+    if (assigneeSelect) {
+      const assignees = [...new Set(allTasks.map((task) => task.assignee).filter(Boolean))];
+      assigneeSelect.innerHTML = `<option value="전체">담당자 전체</option>${assignees.map((assignee) => `<option value="${escapeHTML(assignee)}">${escapeHTML(assignee)}</option>`).join("")}`;
+      assigneeSelect.value = assignees.includes(currentHomeAssigneeFilter) ? currentHomeAssigneeFilter : "전체";
+      if (!assigneeSelect.dataset.bound) {
+        assigneeSelect.dataset.bound = "true";
       assigneeSelect.onchange = function() {
         currentHomeAssigneeFilter = assigneeSelect.value;
         renderProjectHome();
       };
+      }
     }
 
     // Bind Create Task Modal Events
@@ -506,8 +499,9 @@
           return;
         }
 
-        const sourceName = document.getElementById("newTaskSource")?.value || "링코 서비스 고도화";
-        const assigneeInitial = document.getElementById("newTaskAssignee")?.value || "김";
+        const sourceName = document.getElementById("newTaskSource")?.value || state().project?.name || "현재 프로젝트";
+        const currentUserName = state().user?.name || "담당자";
+        const assigneeInitial = document.getElementById("newTaskAssignee")?.value || currentUserName.slice(0, 1);
         const dueDateRaw = document.getElementById("newTaskDueDate")?.value;
         const statusVal = document.getElementById("newTaskStatus")?.value || "진행 중";
         const background = document.getElementById("newTaskBackground")?.value?.trim() || "";
@@ -570,12 +564,6 @@
   }
 
   window.toggleHomeTaskCheck = function(id) {
-    const defaultItem = defaultHomeTasks.find(t => t.id === id);
-    if (defaultItem) {
-      defaultItem.checked = !defaultItem.checked;
-      defaultItem.status = defaultItem.checked ? "완료" : "진행 중";
-    }
-
     save((draft) => {
       if (!draft.tasks) return;
       const target = draft.tasks.find((t) => t.id === id);
@@ -737,38 +725,17 @@
 
         draft.document = {
           id: crypto.randomUUID(),
-          title: `${projName} 기능명세서`,
+          title: "",
+          docType: "PRD",
           version: "v1.0",
-          status: "초안 완성",
+          status: "작성 대기",
           confirmedNotes: [],
-          sections: {
-            overview: `${projName}의 성공적인 추진을 위해 ${projGoal}`,
-            flow: `신규 사용자 진입 → ${role} 검토 요청 → AI 맥락 매핑 → 최종 검수 및 업무전달 완료.`,
-            requirements: [
-              { id: "REQ-01", title: `${projName} 주요 스펙 정의`, body: `${name} (${role})님이 등록한 목표: ${projGoal}`, confirmed: true },
-              { id: "REQ-02", title: "직군별 검토 시나리오 수립", body: `${role} 및 개발·디자이너·QA 관점의 수용 기준을 검증합니다.`, confirmed: false },
-              { id: "REQ-03", title: "산출물 전달 및 업무전달", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
-            ],
-            exceptions: [
-              "CASE-01 입력값 누락: 필수 정보가 비어있으면 AI가 확인 필요 상태로 태그합니다.",
-              "CASE-02 정책 변경: 요구사항 수정 시 직군별 파급력을 자동 재계산합니다."
-            ],
-            done: "모든 기능 요구사항이 직군 검토를 통과하고 업무전달이 실행되면 완료로 처리합니다."
-          }
+          sections: { overview: "", flow: "", requirements: [], exceptions: [], done: "" }
         };
 
         draft.reviews = [];
         draft.tasks = [];
-
-        draft.handoff = {
-          status: "준비 중",
-          recipient: "",
-          artifacts: [`${projName} 기능명세서 v1.0`, "요구사항 및 직군 검토 명세서"],
-          message: `${projName} 기능명세서 작성이 완료되어 전달드립니다. 개발 검토 부탁드립니다.`,
-          additionalWork: 2,
-          effort: "약 1.0일",
-          scheduleImpact: "+0.5일"
-        };
+        draft.handoff = { status: "", recipient: "", artifacts: [], message: "", additionalWork: 0, effort: "", scheduleImpact: "" };
       });
 
       navigate("dashboard");
@@ -845,6 +812,40 @@
     if (suggestionChips) suggestionChips.style.display = "flex";
   }
 
+  function configureDocumentAgent(s) {
+    const doc = s.document || {};
+    const docType = doc.docType || "PRD";
+    const welcomeTitle = $("#sidebarChatHeader .chat-welcome-title");
+    const welcomeDesc = $("#sidebarChatHeader .chat-welcome-desc");
+    if (welcomeTitle) welcomeTitle.textContent = `${docType} 초안을 함께 완성할까요?`;
+    if (welcomeDesc) welcomeDesc.textContent = "온보딩 정보로 초안을 채웠습니다. 가장 중요한 빈 정보부터 짧게 확인할게요.";
+    const chips = $$("#chatSuggestionChips [data-suggest]");
+    if (chips[0]) {
+      chips[0].dataset.suggest = "주요 사용자는 누구이며, 지금 가장 불편한 점은 무엇인가요?";
+      const text = chips[0].querySelector(".chip-text");
+      if (text) text.textContent = "핵심 사용자·문제 정하기";
+    }
+    if (chips[1]) {
+      chips[1].dataset.suggest = "첫 출시에서 반드시 제공할 기능을 정리해줘.";
+      const text = chips[1].querySelector(".chip-text");
+      if (text) text.textContent = "첫 출시 기능 보완하기";
+    }
+    const messages = $("#chatMessagesList");
+    const key = `${docType}:${doc.title || s.project?.name || "new"}`;
+    if (messages && !messages.querySelector(`[data-document-agent="${CSS.escape(key)}"]`)) {
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble-ai";
+      bubble.dataset.documentAgent = key;
+      bubble.innerHTML = `<strong>${escapeHTML(docType)} 초안을 불러왔어요.</strong><p style="margin:8px 0 0;">온보딩에서 입력한 프로젝트명과 목표를 문서에 반영했습니다. 먼저 <b>주요 사용자의 가장 큰 문제</b>를 알려주시면 우측 초안을 함께 구체화하겠습니다.</p>`;
+      messages.append(bubble);
+      messages.scrollTop = messages.scrollHeight;
+    }
+    const welcomeHeader = $("#sidebarChatHeader");
+    const suggestionChips = $("#chatSuggestionChips");
+    if (welcomeHeader) welcomeHeader.style.display = "none";
+    if (suggestionChips) suggestionChips.style.display = "flex";
+  }
+
   function buildLocalProjectContext(s) {
     const document = s.document || {};
     return {
@@ -879,58 +880,60 @@
     };
   }
 
-  function renderProjectHome() {
-    const s = state();
-    setText("#projectTitle", `${s.project.name || "링코 AI"} 워크스페이스`);
+  async function renderProjectPicker() {
+    const host = document.getElementById("projectPicker");
+    if (!host) return;
+    if (!window.LingoSupabase?.getUser?.()) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    host.textContent = "프로젝트를 불러오는 중입니다...";
+    try {
+      const projects = await window.LingoSupabase.listProjects();
+      host.innerHTML = projects.length
+        ? `<h2>내 프로젝트</h2><div class="project-picker-list">${projects.map((project) => `<button type="button" class="button ghost" data-open-project="${escapeHTML(project.id)}"><strong>${escapeHTML(project.name)}</strong><span>${escapeHTML(project.goal || "목표 미입력")}</span></button>`).join("")}</div>`
+        : `<p>아직 만든 프로젝트가 없습니다. 새 프로젝트를 시작해 주세요.</p>`;
+      host.querySelectorAll("[data-open-project]").forEach((button) => button.addEventListener("click", async () => {
+        button.disabled = true;
+        const loaded = await window.LingoSupabase.loadWorkspace(button.dataset.openProject);
+        if (loaded) navigate("dashboard");
+        else button.disabled = false;
+      }));
+    } catch (error) {
+      host.textContent = "프로젝트를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.";
+    }
   }
 
   function initProjectHome() {
     renderProjectHome();
     const prompt = $("#workPrompt");
 
-    function openPrdWithAgentNotification() {
+    function startPrdInterview(seedPrompt = "") {
       save((draft) => {
-        draft.document.docType = "PRD";
-        draft.document.title = `${draft.project.name || "링코 프로젝트"} Base PRD`;
-        if (!draft.document.markdownContent) {
-          draft.document.markdownContent = DEFAULT_PRD_MARKDOWN;
-        }
+        const projectName = draft.project?.name || "새 프로젝트";
+        const projectGoal = draft.project?.goal || "프로젝트 목표를 함께 구체화합니다.";
+        const role = draft.user?.role || "프로젝트 담당자";
+        const context = `\n\n---\n\n## 온보딩에서 확인한 프로젝트 정보\n- 프로젝트명: ${projectName}\n- 프로젝트 목표: ${projectGoal}\n- 작성자 역할: ${role}\n- 작성 상태: AI와 함께 보완 중\n`;
+        draft.document = {
+          ...(draft.document || {}),
+          docType: "PRD",
+          title: `${projectName} PRD`,
+          version: "v1.0",
+          status: "초안 작성 중",
+          markdownContent: DEFAULT_PRD_MARKDOWN.replaceAll("링코 AI 협업 워크스페이스", projectName) + context,
+          renderedHtml: null,
+          sections: getDefaultPrdSections(projectName),
+          confirmedNotes: draft.document?.confirmedNotes || [],
+          prdInterview: { ...(draft.document?.prdInterview || {}), seedPrompt }
+        };
       });
-
-      const welcomeHeader = $("#sidebarChatHeader");
-      const suggestionChips = $("#chatSuggestionChips");
-      const messagesList = $("#chatMessagesList");
-
-      if (welcomeHeader) welcomeHeader.style.display = "none";
-      if (suggestionChips) suggestionChips.style.display = "none";
-
-      if (messagesList) {
-        const hasPrdBubble = messagesList.querySelector("[data-msg-prd]");
-        if (!hasPrdBubble) {
-          const userBubble = document.createElement("div");
-          userBubble.className = "chat-bubble-user";
-          userBubble.textContent = "📄 PRD 작성 시작하기";
-          messagesList.appendChild(userBubble);
-
-          const aiBubble = document.createElement("div");
-          aiBubble.className = "chat-bubble-ai";
-          aiBubble.setAttribute("data-msg-prd", "true");
-          aiBubble.innerHTML = `
-            <div class="chat-ai-header">
-              <span class="chat-ai-badge"><span class="chat-ai-badge-dot"></span>링코 AI</span>
-            </div>
-            <div class="chat-ai-body">
-              <p style="margin:0 0 8px;">✨ <strong>18개 구획 표준 Base PRD 초안</strong>을 생성하여 메인 화면에 불러왔습니다!</p>
-              <p style="margin:0 0 6px; font-size:13px; color:#4a5568;">오른쪽 문서 영역에서 목차와 전체 사양을 검토하실 수 있습니다.</p>
-              <p style="margin:0; font-size:13px; color:#2b6cb0;">특정 구획의 수정이나 추가 기능이 필요하시면 편하게 이곳에 말씀해 주세요.</p>
-            </div>
-          `;
-          messagesList.appendChild(aiBubble);
-          messagesList.scrollTop = messagesList.scrollHeight;
-        }
-      }
-
       navigate("document-draft");
+      renderDocument();
+    }
+
+    function openPrdWithAgentNotification(promptText) {
+      startPrdInterview(promptText);
     }
 
     window.LingoClickRecommendation = function (type, text) {
@@ -939,8 +942,7 @@
         return;
       }
       if (type === "doc") {
-        // 메인의 'PRD 만들기' 등 문서 액션 클릭 시 Base PRD를 로드하고 에이전트 창과 함께 AI 문서작성 화면으로 이동!
-        openPrdWithAgentNotification();
+        openPrdWithAgentNotification(text);
         return;
       }
 
@@ -994,6 +996,12 @@
 
     function saveGeneratedDocument(docType, data) {
       save((draft) => {
+        const currentType = draft.document?.docType || "PRD";
+        if (currentType === "PRD" && data && docType !== "PRD") {
+          draft.prdDocument = structuredClone(draft.document);
+        } else if ((currentType === "기능명세서" || currentType === "기능정의서") && docType === "PRD") {
+          draft.funcSpecDocument = structuredClone(draft.document);
+        }
         const isScreenSpec = Array.isArray(data.screens);
         const requirements = isScreenSpec
           ? data.screens.map((screen, index) => ({
@@ -1034,48 +1042,16 @@
       try {
         const s = state();
 
-        if (docType === "PRD") {
-          openPrdWithAgentNotification();
-          return;
-        }
+        save((draft) => {
+          draft.document = draft.document || {};
+          draft.document.docType = docType;
+          draft.document.title = "";
+          draft.document.status = "AI 초안 생성 중";
+          draft.document.sections = draft.document.sections || { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
+        });
+        navigate("document-draft");
 
-        if (docType === "기능명세서" || docType === "기능정의서") {
-          save((draft) => {
-            const projName = draft.project.name || "링코 워크스페이스";
-            draft.document = {
-              docType: "기능명세서",
-              title: `${projName} 기능명세서`,
-              version: "v1.0",
-              status: "초안 완성",
-              confirmedNotes: [],
-              markdownContent: DEFAULT_FUNC_SPEC_MARKDOWN,
-              renderedHtml: null,
-              sections: getDefaultFuncSpecSections(projName)
-            };
-          });
-
-          const messagesList = $("#chatMessagesList");
-          if (messagesList) {
-            const botBubble = document.createElement("div");
-            botBubble.className = "chat-bubble-ai";
-            botBubble.innerHTML = `
-              <div class="chat-ai-header">
-                <span class="chat-ai-badge"><span class="chat-ai-badge-dot"></span>링코 AI</span>
-              </div>
-              <div class="chat-ai-body">
-                <p style="margin:0 0 8px;">✨ <strong>기능명세서 초안</strong>을 생성하여 메인 작업 영역에 불러왔습니다!</p>
-                <p style="margin:0; font-size:13px; color:#4a5568;">오른쪽 화면에서 주요 사용자 흐름과 요구사항 사양을 확인해 보세요.</p>
-              </div>
-            `;
-            messagesList.appendChild(botBubble);
-            messagesList.scrollTop = messagesList.scrollHeight;
-          }
-
-          navigate("document-draft");
-          return;
-        }
-
-        const documentType = docType === "디자인요청서" ? "screen_spec" : "feature_spec";
+        const documentType = docType === "PRD" ? "prd" : (docType === "디자인요청서" ? "screen_spec" : "feature_spec");
         const result = await window.LingoAPI.callFeature({
           featureKey: "document_create",
           projectId: s.project.id || "",
@@ -1086,11 +1062,11 @@
         saveGeneratedDocument(docType, result.data);
       } catch (error) {
         console.error("[Document Create AI]", { status: error.status || 0, message: error.message });
-        if (docType === "PRD") {
-          openPrdWithAgentNotification();
-        } else {
-          navigate("document-draft");
-        }
+        save((draft) => {
+          draft.document.status = "AI 초안 생성에 실패했습니다. 입력 내용을 확인하고 다시 시도해 주세요.";
+        });
+        navigate("document-draft");
+        renderDocument();
       } finally {
         if (btnElement) btnElement.disabled = false;
       }
@@ -1111,6 +1087,9 @@
         });
       });
     }
+
+    window.LingoGenerateDocument = triggerDocumentGeneration;
+    window.LingoStartPrdInterview = startPrdInterview;
 
     const submitPromptHandler = async () => {
       const s = state();
@@ -1846,78 +1825,79 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const doc = s.document;
     window.LingoScreenSpec.renderDocumentNavigation();
     const targets = $$("#documentBodyDraft, #documentBodyReview, .document-body");
+    const isGenerating = doc.status === "AI 초안 생성 중";
+    const hasDocument = Boolean(doc.title && (doc.markdownContent || doc.sections?.overview));
+    const isCompleted = hasDocument && doc.status !== "초안 작성 중";
+    const interview = doc.prdInterview || {};
+    const aiSubtitle = $("#aiDocSubtitle");
+    const aiProgress = $("#aiDocProgress");
+    const aiStatus = $("#aiDocStatus");
+    const reviewPanel = $("#docReviewPanel");
+    if (aiSubtitle) aiSubtitle.textContent = isGenerating ? "입력한 내용을 바탕으로 PRD 초안을 작성하고 있습니다." : (isCompleted ? "초안을 검토하고 필요한 내용을 보완하세요." : "온보딩 정보를 반영한 초안을 함께 보완합니다.");
+    if (aiProgress) aiProgress.style.width = isGenerating ? "65%" : (isCompleted ? "100%" : (hasDocument ? "55%" : "20%"));
+    if (aiStatus) {
+      aiStatus.className = `status-pill ${isCompleted ? "success" : "warning"}`;
+      aiStatus.innerHTML = `<span class="status-dot"></span>${isGenerating ? "AI 초안 생성 중" : (isCompleted ? "초안 작성 완료" : (hasDocument ? "AI와 초안 보완 중" : "작성 정보 확인 중"))}`;
+    }
+    if (reviewPanel) reviewPanel.style.display = isCompleted ? "block" : "none";
 
     if (!doc.title || (!doc.markdownContent && (!doc.sections || !doc.sections.overview))) {
+      // 빈 상태를 사용자 입력 폼으로 노출하지 않고, 온보딩 정보를 채운 문서 템플릿으로 즉시 전환한다.
+      if (!isGenerating && doc.docType === "PRD" && window.LingoStartPrdInterview) {
+        window.LingoStartPrdInterview(doc.prdInterview?.seedPrompt || "");
+        return;
+      }
+      if (!isGenerating && (doc.docType === "기능명세서" || doc.docType === "기능정의서")) {
+        switchDocument("기능정의서");
+        return;
+      }
       setText("[data-doc-title]", "PRD / 기능명세서 초안 생성 필요");
       setText("[data-doc-version]", doc.version || "v1.0");
       targets.forEach((body) => {
+        if (isGenerating) {
+          body.innerHTML = `
+            <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>AI 초안 생성 중</span></div>
+            <div class="empty-doc-box" style="text-align:center; padding:48px 24px; background:rgba(244,246,252,.6); border-radius:16px; border:1.5px dashed rgba(70,85,112,.2); margin-top:20px;">
+              <h3 style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 8px;">PRD 초안을 작성하고 있습니다</h3>
+              <p style="color:#68758d; font-size:14px; margin:0;">입력한 프로젝트 정보를 구조화하고 있습니다. 완료되면 자동으로 초안을 보여드립니다.</p>
+            </div>`;
+          return;
+        }
         body.innerHTML = `
-          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 대기</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
-          <div class="empty-doc-box" style="text-align:center; padding: 48px 24px; background: rgba(244, 246, 252, 0.6); border-radius: 16px; border: 1.5px dashed rgba(70, 85, 112, 0.2); margin-top:20px;">
-            <h3 style="font-size: 18px; font-weight:700; color:#202e46; margin: 0 0 8px;">아직 생성된 문서 초안이 없습니다</h3>
-            <p style="color: #68758d; font-size:14px; margin: 0 0 20px;">기능명세서보다 먼저 필요한 18개 구획 표준 Base PRD 또는 기능명세서를 즉시 생성하세요.</p>
-            <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-              <button class="button primary-btn btn-create-default-prd" type="button">✨ 링코 표준 Base PRD 생성하기 →</button>
-              <button class="button ghost-btn btn-create-default-doc" type="button">기능명세서 생성하기 →</button>
-            </div>
-          </div>
-        `;
+          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 정보 확인</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+          <div class="empty-doc-box" style="padding:32px 28px; background:rgba(244,246,252,.6); border-radius:16px; border:1.5px dashed rgba(70,85,112,.2); margin-top:20px; max-width:680px;">
+            <h3 style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 8px;">PRD 완성에 필요한 세 가지만 알려주세요</h3>
+            <p style="color:#68758d; font-size:14px; margin:0 0 20px;">프로젝트명과 기본 목표는 이미 반영합니다. 아래 정보를 바탕으로 완성 가능한 PRD 초안을 만듭니다.</p>
+            <form class="prd-interview-form" style="display:grid; gap:16px;">
+              <label class="field"><span class="label">1. 누구의 어떤 문제를 해결하나요? <em style="color:#d14343; font-style:normal;">*</em></span><textarea class="textarea" name="problem" required placeholder="예: 1인 온라인 셀러가 주문과 재고를 한 화면에서 놓치지 않게 합니다.">${escapeHTML(interview.problem || "")}</textarea></label>
+              <label class="field"><span class="label">2. 첫 출시에서 꼭 필요한 핵심 기능 또는 사용자 흐름은 무엇인가요? <em style="color:#d14343; font-style:normal;">*</em></span><textarea class="textarea" name="coreFlow" required placeholder="예: 가입 → 상품 등록 → 주문 확인 → 재고 알림을 우선 제공합니다.">${escapeHTML(interview.coreFlow || "")}</textarea></label>
+              <label class="field"><span class="label">3. 성공 기준 또는 제약이 있나요? <span class="help">(선택)</span></span><textarea class="textarea" name="constraints" placeholder="예: 3개월 내 웹으로 출시, 월간 활성 사용자 1,000명 목표">${escapeHTML(interview.constraints || "")}</textarea></label>
+              <button class="button primary-btn prd-interview-submit" type="submit">입력 내용으로 PRD 초안 만들기 →</button>
+            </form>
+          </div>`;
       });
 
-      // PRD 초안 생성 (1순위)
-      $$(".btn-create-default-prd").forEach((btn) => {
-        btn.addEventListener("click", () => {
+      $$(".prd-interview-form").forEach((form) => {
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const formData = new FormData(form);
+          const problem = String(formData.get("problem") || "").trim();
+          const coreFlow = String(formData.get("coreFlow") || "").trim();
+          const constraints = String(formData.get("constraints") || "").trim();
+          if (!problem || !coreFlow) return;
           save((draft) => {
-            const projName = draft.project.name || '링코 워크스페이스';
-            draft.document = {
-              docType: "PRD",
-              title: `PRD: ${projName} - Base PRD`,
-              version: "v1.0",
-              status: "초안 완성",
-              confirmedNotes: [],
-              markdownContent: DEFAULT_PRD_MARKDOWN.replace(/링코 AI 협업 워크스페이스/g, projName),
-              sections: {
-                overview: "기획·디자인·개발 직군 간의 맥락 연결 및 문서 작성을 돕는 협업 AI 워크스페이스",
-                flow: "입력 → 처리 → 원본 대조 → 검토 → 업무전달",
-                requirements: [
-                  { id: "REQ-01", title: "18개 구획 기반 Base PRD 표준 자동 생성 기능", body: "자료 및 페르소나를 기반으로 순수 한국어 표준 PRD 초안 생성", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true },
-                  { id: "REQ-02", title: "직군별(개발/디자인/QA) 관점 검토 및 피드백", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: false },
-                  { id: "REQ-03", title: "3개 탭 협업 문서 연계 ID 체계", body: "PRD 문서에서 기능명세서 및 화면설계서로 요구사항 ID 100% 매핑", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true }
-                ],
-                exceptions: ["자료 충돌 시 최신 확정 회의록 기준으로 오너 확인 전까지 충돌 블록 유지"],
-                done: "18개 구획과 검증 지표가 모두 확인되면 완료 상태로 업데이트합니다."
-              }
-            };
+            draft.document.prdInterview = { ...draft.document.prdInterview, problem, coreFlow, constraints };
           });
-          renderDocument();
+          const project = state().project || {};
+          const prompt = `[PRD 작성 인터뷰]\n프로젝트: ${project.name || "미정"}\n기본 목표: ${project.goal || "미정"}\n해결할 사용자 문제: ${problem}\n첫 출시 핵심 기능/흐름: ${coreFlow}\n성공 기준 또는 제약: ${constraints || "없음"}\n위 정보를 근거로 실행 가능한 PRD 완성 초안을 작성해줘.`;
+          window.LingoGenerateDocument?.("PRD", prompt, form.querySelector(".prd-interview-submit"));
         });
       });
 
       // 기능명세서 초안 생성 (2순위)
       $$(".btn-create-default-doc").forEach((btn) => {
         btn.addEventListener("click", () => {
-          save((draft) => {
-            draft.document = {
-              docType: "기능명세서",
-              title: `${draft.project.name || '링코 워크스페이스'} 기능명세서`,
-              version: "v1.0",
-              status: "초안 완성",
-              confirmedNotes: [],
-              markdownContent: "",
-              sections: {
-                overview: "프로젝트의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
-                flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 업무전달 실행.",
-                requirements: [
-                  { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
-                  { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
-                  { id: "REQ-03", title: "업무전달 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
-                ],
-                exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
-                done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
-              }
-            };
-          });
-          renderDocument();
+          window.LingoGenerateDocument?.("기능명세서", "현재 PRD와 프로젝트 자료를 근거로 기능명세서 초안을 작성해줘.");
         });
       });
       return;
@@ -3930,9 +3910,12 @@ ${currentPathStr}
   function updateSidebarDocSubmenu(currentDocType) {
     const activeDocType = currentDocType || state().document?.docType || "PRD";
     const isFunc = (activeDocType === "기능명세서" || activeDocType === "기능정의서");
-    $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
+    $$("[data-doc-type]").forEach((btn) => {
       const type = btn.dataset.docType;
-      const isActive = (type === "PRD" && !isFunc) || ((type === "기능명세서" || type === "기능정의서") && isFunc);
+      const isScreenSpec = activeDocType === "화면설계서";
+      const isActive = (type === "PRD" && !isFunc && !isScreenSpec) ||
+        ((type === "기능명세서" || type === "기능정의서") && isFunc) ||
+        (type === "화면설계서" && isScreenSpec);
       btn.classList.toggle("is-active", isActive);
     });
   }
@@ -3953,21 +3936,22 @@ ${currentPathStr}
       if (targetDocType === "기능명세서" || targetDocType === "기능정의서") {
         if (draft.funcSpecDocument && (draft.funcSpecDocument.markdownContent || draft.funcSpecDocument.renderedHtml)) {
           draft.document = structuredClone(draft.funcSpecDocument);
-          draft.document.docType = "기능명세서";
+          draft.document.docType = "기능정의서";
           if (!draft.document.sections) {
-            draft.document.sections = getDefaultFuncSpecSections(draft.project?.name);
+            draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
           }
         } else {
-          const projName = draft.project?.name || "링코 프로젝트";
+          const projectName = draft.project?.name || "새 프로젝트";
+          const projectGoal = draft.project?.goal || "프로젝트 목표를 함께 구체화합니다.";
           draft.document = {
-            docType: "기능명세서",
-            title: `${projName} 기능명세서`,
+            docType: "기능정의서",
+            title: `${projectName} 기능정의서`,
             version: "v1.0",
-            status: "초안 완성",
+            status: "초안 작성 중",
             confirmedNotes: [],
-            markdownContent: DEFAULT_FUNC_SPEC_MARKDOWN,
+            markdownContent: `${DEFAULT_FUNC_SPEC_MARKDOWN.replaceAll("링코 AI 협업 워크스페이스", projectName)}\n\n---\n\n## 온보딩에서 확인한 프로젝트 정보\n- 프로젝트명: ${projectName}\n- 프로젝트 목표: ${projectGoal}\n- 작성 상태: AI와 함께 보완 중\n`,
             renderedHtml: null,
-            sections: getDefaultFuncSpecSections(projName)
+            sections: getDefaultFuncSpecSections(projectName)
           };
         }
       } else {
@@ -3975,19 +3959,20 @@ ${currentPathStr}
           draft.document = structuredClone(draft.prdDocument);
           draft.document.docType = "PRD";
           if (!draft.document.sections) {
-            draft.document.sections = getDefaultPrdSections(draft.project?.name);
+            draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
           }
         } else {
-          const projName = draft.project?.name || "링코 프로젝트";
+          const projectName = draft.project?.name || "새 프로젝트";
+          const projectGoal = draft.project?.goal || "프로젝트 목표를 함께 구체화합니다.";
           draft.document = {
             docType: "PRD",
-            title: `${projName} Base PRD`,
+            title: `${projectName} PRD`,
             version: "v1.0",
-            status: "초안 완성",
+            status: "초안 작성 중",
             confirmedNotes: [],
-            markdownContent: DEFAULT_PRD_MARKDOWN,
+            markdownContent: `${DEFAULT_PRD_MARKDOWN.replaceAll("링코 AI 협업 워크스페이스", projectName)}\n\n---\n\n## 온보딩에서 확인한 프로젝트 정보\n- 프로젝트명: ${projectName}\n- 프로젝트 목표: ${projectGoal}\n- 작성 상태: AI와 함께 보완 중\n`,
             renderedHtml: null,
-            sections: getDefaultPrdSections(projName)
+            sections: getDefaultPrdSections(projectName)
           };
         }
       }
@@ -4009,11 +3994,15 @@ ${currentPathStr}
       navigate("role-review");
     });
 
-    // 사이드바 AI 문서작성 하위 메뉴 클릭 이벤트 (PRD / 기능명세서 전환)
-    $$("#sidebarDocSubmenu .submenu-link").forEach((btn) => {
+    // AI 문서작성 하위 메뉴 클릭 이벤트 (PRD / 기능정의서 / 화면설계서 전환)
+    $$("[data-doc-type]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (btn.dataset.docType === "화면설계서") {
+          navigate("screen-spec");
+          return;
+        }
         if (getActiveRoute() !== "document-draft") {
           navigate("document-draft");
         }
@@ -4063,12 +4052,7 @@ ${currentPathStr}
             },
             onDone: () => {
               save((draft) => {
-                if (!draft.document.sections) {
-                  const pName = draft.project?.name || "링코 프로젝트";
-                  draft.document.sections = (draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서")
-                    ? getDefaultFuncSpecSections(pName)
-                    : getDefaultPrdSections(pName);
-                }
+                if (!draft.document.sections) draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
                 const reqs = draft.document.sections.requirements || (draft.document.sections.requirements = []);
                 const newId = `REQ-0${reqs.length + 1}`;
                 reqs.push({
@@ -4100,6 +4084,9 @@ ${currentPathStr}
   function initReview() {
     renderDocument();
     renderReviews("개발자");
+    $("[data-create-feature-spec]")?.addEventListener("click", () => {
+      window.LingoGenerateDocument?.("기능정의서", "현재 PRD와 직무별 검토 결과를 반영해 기능정의서 초안을 작성해줘.");
+    });
     $$(".tab").forEach((tab) => tab.addEventListener("click", () => {
       $$(".tab").forEach((item) => item.setAttribute("aria-selected", "false"));
       tab.setAttribute("aria-selected", "true");
@@ -4306,9 +4293,7 @@ ${currentPathStr}
 
       // 1. sections 및 하위 배열 안전 초기화
       if (!draft.document.sections) {
-        draft.document.sections = isFuncSpec
-          ? getDefaultFuncSpecSections(projName)
-          : getDefaultPrdSections(projName);
+        draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
       }
       if (!Array.isArray(draft.document.sections.requirements)) {
         draft.document.sections.requirements = [];
@@ -4777,7 +4762,6 @@ ${currentPathStr}
   async function boot() {
     if (window.LingoSupabase) {
       await window.LingoSupabase.initAuth();
-      await window.LingoSupabase.loadWorkspace().catch((error) => console.warn("[Supabase load] 불러오지 못했습니다.", error));
     }
     if (new URLSearchParams(location.search).get("demo") === "1") {
       save((draft) => { draft.setupComplete = true; });

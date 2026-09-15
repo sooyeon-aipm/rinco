@@ -1,9 +1,9 @@
 (() => {
   "use strict";
 
-  const types = ["PRD", "기능명세서"];
-  const typeOf = (doc) => ["기능정의서", "feature_spec"].includes(doc?.docType)
-    ? "기능명세서"
+  const types = ["PRD", "기능정의서"];
+  const typeOf = (doc) => ["기능명세서", "기능정의서", "feature_spec"].includes(doc?.docType)
+    ? "기능정의서"
     : (doc?.docType || "PRD");
   const cacheKey = (type) => type === "PRD" ? "prdDocument" : "funcSpecDocument";
   let renderVersion = 0;
@@ -67,7 +67,10 @@
   function openDocument(type) {
     const state = window.LingoStore.get();
     const target = getDocument(state, type);
-    if (!hasContent(target)) return;
+    if (!hasContent(target)) {
+      window.switchDocument?.(type);
+      return;
+    }
     if (typeOf(state.document) !== type) {
       state[cacheKey(typeOf(state.document))] = structuredClone(state.document);
       state.document = structuredClone(target);
@@ -326,8 +329,7 @@
       step.setAttribute("aria-label", type);
       step.setAttribute("aria-pressed", String(current === type));
       if (current === type) step.setAttribute("aria-current", "step");
-      step.disabled = type !== "화면설계서" && !exists && current !== type;
-      step.title = current === type ? "현재 문서" : exists ? "문서 열기" : "작성 대기";
+      step.title = current === type ? "현재 문서" : exists ? "문서 열기" : "새 문서 작성";
       step.addEventListener("click", () => type === "화면설계서" ? window.navigate("screen-spec") : openDocument(type));
       nav.append(step);
     });

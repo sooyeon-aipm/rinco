@@ -173,6 +173,15 @@ const server = http.createServer(async (req, res) => {
       return json(res, error.statusCode || 500, { error: error.message || "AI 요청 처리에 실패했습니다." });
     }
   }
+  if (pathname === "/env.js" && (req.method === "GET" || req.method === "HEAD")) {
+    const envScript = `window.ENV = ${JSON.stringify({
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    })};`;
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
+    if (req.method === "HEAD") return res.end();
+    return res.end(envScript);
+  }
   const publicPath = pathname === "/" || pathname === "/index.html" || pathname === "/env.js" || pathname.startsWith("/assets/");
   if (!publicPath || (req.method !== "GET" && req.method !== "HEAD")) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
