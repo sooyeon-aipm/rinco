@@ -107,6 +107,11 @@
   window.selectChoiceOption = function (btn) {
     if (!btn) return;
     const parent = btn.closest("[data-choice-group]");
+    if (parent?.dataset.choiceMultiple === "true") {
+      const isPressed = btn.getAttribute("aria-pressed") === "true";
+      btn.setAttribute("aria-pressed", isPressed ? "false" : "true");
+      return;
+    }
     if (parent) {
       parent.querySelectorAll(".choice").forEach((item) => item.setAttribute("aria-pressed", "false"));
     }
@@ -116,14 +121,20 @@
   function bindChoices(name, initial) {
     const buttons = $$(`[data-choice-group="${name}"] .choice`);
     if (!buttons.length) return;
-
-    const targetValue = (initial && Array.from(buttons).some((b) => b.dataset.value === initial))
-      ? initial
-      : buttons[0].dataset.value;
+    const isMultiple = buttons[0].closest("[data-choice-group]")?.dataset.choiceMultiple === "true";
+    const initialValues = (Array.isArray(initial) ? initial : [initial])
+      .filter(Boolean)
+      .filter((value) => Array.from(buttons).some((button) => button.dataset.value === value));
+    const targetValues = initialValues.length
+      ? initialValues
+      : (isMultiple ? [] : [buttons[0].dataset.value]);
 
     buttons.forEach((button) => {
-      button.setAttribute("aria-pressed", button.dataset.value === targetValue ? "true" : "false");
-      if (!button.dataset.choiceBound) {
+      const isSelected = isMultiple
+        ? targetValues.includes(button.dataset.value)
+        : button.dataset.value === targetValues[0];
+      button.setAttribute("aria-pressed", isSelected ? "true" : "false");
+      if (!button.dataset.choiceBound && !button.hasAttribute("onclick")) {
         button.dataset.choiceBound = "true";
         button.addEventListener("click", () => {
           window.selectChoiceOption(button);
@@ -136,6 +147,12 @@
     return $(`[data-choice-group="${name}"] .choice[aria-pressed="true"]`)?.dataset.value || "";
   }
 
+  function selectedChoices(name) {
+    return $$(`[data-choice-group="${name}"] .choice[aria-pressed="true"]`)
+      .map((button) => button.dataset.value)
+      .filter(Boolean);
+  }
+
   // ========================================================
   // SPA Router
   // ========================================================
@@ -145,6 +162,8 @@
     "onboarding-role",
     "dashboard",
     "document-draft",
+    "screen-spec",
+    "screen-spec-review",
     "role-review",
     "tasks",
     "handoff"
@@ -170,14 +189,15 @@
 
     // 온보딩과 로컬 UI 테스트는 로그인 없이 진행할 수 있다.
     // Supabase 동기화 여부는 별도의 로그인 세션 상태에서 결정한다.
-    const workspaceRoutes = ["dashboard", "document-draft", "role-review", "tasks", "handoff"];
+    const workspaceRoutes = ["dashboard", "document-draft", "screen-spec", "screen-spec-review", "role-review", "tasks", "handoff"];
     if (workspaceRoutes.includes(route) && (!s.setupComplete || !s.project.name)) {
       navigate("onboarding-project");
       return;
     }
 
     // Set body route attribute
-    document.body.dataset.route = route;
+    const navigationRoute = route === "screen-spec" ? "document-draft" : route === "screen-spec-review" ? "role-review" : route;
+    document.body.dataset.route = navigationRoute;
 
     // Toggle view panels
     $$(".view-panel").forEach((panel) => {
@@ -191,7 +211,7 @@
     // Update active nav link states in Sidebar and Topbar
     $$("#sidebarNavList .nav-link, #topbarNav a, .mobile-sheet .nav-link").forEach((link) => {
       const linkRoute = link.dataset.route;
-      if (linkRoute === route) {
+      if (linkRoute === navigationRoute) {
         link.setAttribute("aria-current", "page");
       } else {
         link.removeAttribute("aria-current");
@@ -212,7 +232,7 @@
     const docSubmenu = $("#sidebarDocSubmenu");
 
     if (route === "dashboard") {
-      frame?.style.setProperty("--sidebar", "380px");
+      frame?.style.removeProperty("--sidebar");
       sidebar?.classList.add("sidebar-chat-mode");
       if (sidebarNav) sidebarNav.style.display = "none";
       if (sidebarHomeChat) sidebarHomeChat.style.display = "flex";
@@ -225,6 +245,21 @@
       const hasMessages = messagesList && messagesList.children.length > 0;
       if (welcomeHeader) welcomeHeader.style.display = hasMessages ? "none" : "flex";
       if (suggestionChips) suggestionChips.style.display = hasMessages ? "none" : "flex";
+    } else if (route === "screen-spec") {
+      frame?.style.removeProperty("--sidebar");
+      sidebar?.classList.add("sidebar-chat-mode");
+      if (sidebarNav) sidebarNav.style.display = "none";
+      if (sidebarHomeChat) sidebarHomeChat.style.display = "flex";
+      if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "inline-flex";
+      if (docSubmenu) docSubmenu.style.display = "none";
+      configureScreenSpecAgent(s);
+    } else if (route === "screen-spec-review") {
+      frame?.style.removeProperty("--sidebar");
+      sidebar?.classList.remove("sidebar-chat-mode");
+      if (sidebarNav) sidebarNav.style.display = "block";
+      if (sidebarHomeChat) sidebarHomeChat.style.display = "none";
+      if (btnToggleSidebarMode) btnToggleSidebarMode.style.display = "none";
+      if (docSubmenu) docSubmenu.style.display = "none";
     } else if (route === "document-draft") {
       frame?.style.removeProperty("--sidebar");
       sidebar?.classList.remove("sidebar-chat-mode");
@@ -247,6 +282,8 @@
     if (route === "onboarding-role") renderRoleSetupFields();
     if (route === "dashboard") renderProjectHome();
     if (route === "document-draft") renderDocument();
+    if (route === "screen-spec") window.LingoScreenSpec.render();
+    if (route === "screen-spec-review") window.LingoScreenSpec.renderReview();
     if (route === "role-review") {
       renderDocument();
       const role = $(".tab[aria-selected='true']")?.dataset.role || "개발자";
@@ -415,6 +452,7 @@
 
   function bindCreateTaskModalEvents() {
     const btnOpen = document.getElementById("btnOpenCreateTaskModal");
+    const btnOpenTasks = document.querySelector("[data-add-task]");
     const modal = document.getElementById("addTaskModal");
     const backdrop = document.getElementById("addTaskModalBackdrop");
     const btnClose = document.getElementById("btnCloseAddTaskModal");
@@ -440,6 +478,10 @@
     if (btnOpen && !btnOpen.dataset.bound) {
       btnOpen.dataset.bound = "true";
       btnOpen.addEventListener("click", openModal);
+    }
+    if (btnOpenTasks && !btnOpenTasks.dataset.bound) {
+      btnOpenTasks.dataset.bound = "true";
+      btnOpenTasks.addEventListener("click", openModal);
     }
     if (btnClose && !btnClose.dataset.bound) {
       btnClose.dataset.bound = "true";
@@ -468,6 +510,7 @@
         const assigneeInitial = document.getElementById("newTaskAssignee")?.value || "김";
         const dueDateRaw = document.getElementById("newTaskDueDate")?.value;
         const statusVal = document.getElementById("newTaskStatus")?.value || "진행 중";
+        const background = document.getElementById("newTaskBackground")?.value?.trim() || "";
 
         let formattedDueDate = "9월 30일";
         if (dueDateRaw) {
@@ -480,12 +523,15 @@
         const initialRoleMap = { "김": "기획자", "이": "디자이너", "박": "개발자", "최": "QA" };
 
         const newTask = {
-          id: `task-${crypto.randomUUID()}`,
+          id: crypto.randomUUID(),
           projectId: state().project?.id || "p1",
           title: title,
+          name: title,
+          background,
           status: statusVal,
           isCompleted: statusVal === "완료",
           dueDate: formattedDueDate,
+          dueDateIso: dueDateRaw || "",
           priority: "보통",
           source: {
             id: "manual-src",
@@ -500,21 +546,25 @@
             avatarColor: assigneeInitial === "김" ? "#10B981" : (assigneeInitial === "이" ? "#8B5CF6" : "#3B82F6"),
             role: initialRoleMap[assigneeInitial] || "담당자"
           },
+          owner: `${assigneeInitial}담당자 · ${initialRoleMap[assigneeInitial] || "담당자"}`,
           originType: "manual",
           sortOrder: 0
         };
 
-        if (window.LingoTaskSync && typeof window.LingoTaskSync.upsertTask === "function") {
-          await window.LingoTaskSync.upsertTask(newTask);
-        } else {
-          save((draft) => {
-            if (!draft.tasks) draft.tasks = [];
-            draft.tasks.unshift(newTask);
-          });
+        try {
+          const result = await window.LingoTaskSync?.upsertTask(newTask);
+          if (result?.duplicate) {
+            alert("동일한 업무가 이미 등록되어 있습니다.");
+            return;
+          }
+        } catch (error) {
+          alert("업무를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+          return;
         }
 
         closeModal();
         renderProjectHome();
+        renderTasks();
       });
     }
   }
@@ -644,7 +694,7 @@
     if ($("#userName")) $("#userName").value = "";
     if ($("#responsibility")) $("#responsibility").value = "";
     bindChoices("access", s.user.access || "관리자");
-    bindChoices("role", s.user.role || "기획자");
+    bindChoices("role", s.user.roles?.length ? s.user.roles : (s.user.role ? [s.user.role] : []));
   }
 
   function initRoleSetup() {
@@ -654,11 +704,17 @@
       if (e) e.preventDefault();
       const name = $("#userName")?.value?.trim() || "";
       const responsibility = $("#responsibility")?.value?.trim() || "";
+      const roles = selectedChoices("role");
       const roleError = $("#roleError");
 
       if (!name) {
         if (roleError) roleError.textContent = "사용자 이름을 입력해 주세요.";
         $("#userName")?.focus();
+        return;
+      }
+      if (!roles.length) {
+        if (roleError) roleError.textContent = "담당 직군을 하나 이상 선택해 주세요.";
+        $("[data-choice-group=\"role\"] .choice")?.focus();
         return;
       }
       if (!responsibility) {
@@ -669,12 +725,12 @@
       if (roleError) roleError.textContent = "";
 
       const access = selectedChoice("access") || "관리자";
-      const role = selectedChoice("role") || "기획자";
+      const role = roles[0];
 
       save((draft) => {
         draft.setupComplete = true;
         if (!isUuid(draft.project.id)) draft.project.id = crypto.randomUUID();
-        draft.user = { name, access, role, responsibility };
+        draft.user = { name, access, role, roles, responsibility };
 
         const projName = draft.project.name || "신규 프로젝트";
         const projGoal = draft.project.goal || "서비스 요구사항 수립";
@@ -687,17 +743,17 @@
           confirmedNotes: [],
           sections: {
             overview: `${projName}의 성공적인 추진을 위해 ${projGoal}`,
-            flow: `신규 사용자 진입 → ${role} 검토 요청 → AI 맥락 매핑 → 최종 검수 및 핸드오프 완료.`,
+            flow: `신규 사용자 진입 → ${role} 검토 요청 → AI 맥락 매핑 → 최종 검수 및 업무전달 완료.`,
             requirements: [
               { id: "REQ-01", title: `${projName} 주요 스펙 정의`, body: `${name} (${role})님이 등록한 목표: ${projGoal}`, confirmed: true },
               { id: "REQ-02", title: "직군별 검토 시나리오 수립", body: `${role} 및 개발·디자이너·QA 관점의 수용 기준을 검증합니다.`, confirmed: false },
-              { id: "REQ-03", title: "산출물 전달 및 핸드오프", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
+              { id: "REQ-03", title: "산출물 전달 및 업무전달", body: "모든 필수 요구사항과 예외 처리가 검증되면 담당자에게 최종 전달합니다.", confirmed: true }
             ],
             exceptions: [
               "CASE-01 입력값 누락: 필수 정보가 비어있으면 AI가 확인 필요 상태로 태그합니다.",
               "CASE-02 정책 변경: 요구사항 수정 시 직군별 파급력을 자동 재계산합니다."
             ],
-            done: "모든 기능 요구사항이 직군 검토를 통과하고 핸드오프가 실행되면 완료로 처리합니다."
+            done: "모든 기능 요구사항이 직군 검토를 통과하고 업무전달이 실행되면 완료로 처리합니다."
           }
         };
 
@@ -732,6 +788,63 @@
   let homeConversationHistory = [];
   const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || "");
 
+  function screenSpecAgentContext(s) {
+    const proposal = s.screenSpec?.proposal;
+    const included = (proposal?.screens || []).filter((screen) => screen.included);
+    const selected = included.find((screen) => screen.id === s.screenSpec?.selectedScreenId) || included[0];
+    const candidate = selected ? s.screenSpec?.generatedScreens?.[selected.id] : null;
+    const generated = candidate && candidate.screenInfo?.id === selected?.id && Array.isArray(candidate.descriptions) ? candidate : null;
+    return {
+      documentType: "화면설계서",
+      proposalStatus: proposal?.status || "미작성",
+      screenCount: included.length,
+      selectedScreen: selected ? { id: selected.id, name: selected.name, path: selected.path, purpose: selected.purpose || "", generated: Boolean(generated) } : null,
+      generatedSummary: generated ? { elementCount: generated.descriptions.length, reviewCount: generated.reviews?.length || 0 } : null
+    };
+  }
+
+  function configureScreenSpecAgent(s) {
+    const context = screenSpecAgentContext(s);
+    const welcomeTitle = $("#sidebarChatHeader .chat-welcome-title");
+    const welcomeDesc = $("#sidebarChatHeader .chat-welcome-desc");
+    if (welcomeTitle) welcomeTitle.textContent = "화면설계서를 이어서 완성할까요?";
+    if (welcomeDesc) welcomeDesc.textContent = "화면 목록과 현재 선택 화면을 기준으로 다음 작업을 제안해요.";
+    const chips = $$("#chatSuggestionChips [data-suggest]");
+    if (chips[0]) {
+      chips[0].dataset.suggest = context.selectedScreen
+        ? `현재 화면 '${context.selectedScreen.name}'의 명세와 사용자 흐름에서 먼저 확인할 항목을 제안해줘.`
+        : "화면설계서 작성을 시작하기 위해 먼저 확인할 항목을 제안해줘.";
+      const text = chips[0].querySelector(".chip-text");
+      if (text) text.textContent = context.selectedScreen ? "현재 화면 점검하기" : "화면설계서 시작하기";
+    }
+    if (chips[1]) {
+      chips[1].dataset.suggest = "입력 문서와 기능명세서를 기준으로 화면 목록에서 누락되었을 가능성이 큰 사용자 흐름을 제안해줘.";
+      const text = chips[1].querySelector(".chip-text");
+      if (text) text.textContent = "누락 흐름 점검하기";
+    }
+    const messages = $("#chatMessagesList");
+    const messageKey = context.selectedScreen?.id || "screen-spec";
+    if (messages && !messages.querySelector(`[data-screen-spec-context="${CSS.escape(messageKey)}"]`)) {
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble-ai";
+      bubble.dataset.screenSpecContext = messageKey;
+      const title = document.createElement("strong");
+      title.textContent = context.selectedScreen ? `${context.selectedScreen.name} 화면을 함께 점검할게요.` : "화면설계서 작성을 도와드릴게요.";
+      const detail = document.createElement("p");
+      detail.style.margin = "8px 0 0";
+      detail.textContent = context.selectedScreen
+        ? `화면 설명: ${context.selectedScreen.purpose || "목적이 아직 정해지지 않았습니다."} 경로: ${context.selectedScreen.path || "미정"}. 확정 화면 ${context.screenCount}개 중 현재 화면은 ${context.selectedScreen.generated ? "생성됨" : "생성 전"} 상태입니다.`
+        : "PRD와 기능명세서를 기준으로 화면 목록부터 정리할 수 있습니다.";
+      bubble.append(title, detail);
+      messages.append(bubble);
+      messages.scrollTop = messages.scrollHeight;
+    }
+    const welcomeHeader = $("#sidebarChatHeader");
+    const suggestionChips = $("#chatSuggestionChips");
+    if (welcomeHeader) welcomeHeader.style.display = "none";
+    if (suggestionChips) suggestionChips.style.display = "flex";
+  }
+
   function buildLocalProjectContext(s) {
     const document = s.document || {};
     return {
@@ -739,9 +852,11 @@
       user: {
         access_level: s.user.access || "",
         project_role: s.user.role || "",
+        roles: Array.isArray(s.user.roles) && s.user.roles.length ? s.user.roles : (s.user.role ? [s.user.role] : []),
         responsibility: s.user.responsibility || ""
       },
       latestDocument: document.title ? {
+        id: document.id || "",
         title: document.title,
         type: "local_document",
         version: document.version || "",
@@ -756,10 +871,10 @@
           confirmed: Boolean(item.confirmed)
         }))
       } : null,
-      tasks: (s.tasks || []).slice(0, 8).map((item) => ({ title: item.name, status: item.status, background: item.background || "" })),
-      reviews: (s.reviews || []).slice(0, 8).map((item) => ({ role: item.role, target: item.target, title: item.title, reason: item.reason, impact: item.impact, suggestion: item.suggestion, status: item.applied ? "applied" : "open" })),
-      handoff: s.handoff?.status ? { recipient: s.handoff.recipient || "", message: s.handoff.message || "", status: s.handoff.status } : null,
-      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ name: item.name, type: item.type || "", excerpt: item.extracted_text || "" })),
+      tasks: (s.tasks || []).slice(0, 8).map((item) => ({ id: item.dbId || item.id || "", title: item.title || item.name, status: item.status, background: item.background || "" })),
+      reviews: (s.reviews || []).slice(0, 8).map((item) => ({ id: item.dbId || item.id || "", role: item.role, target: item.target, title: item.title, reason: item.reason, impact: item.impact, suggestion: item.suggestion, status: item.applied ? "applied" : "open" })),
+      handoff: s.handoff?.status ? { id: s.handoff.id || "", recipient: s.handoff.recipient || "", message: s.handoff.message || "", status: s.handoff.status } : null,
+      sources: (s.project.sources || []).slice(0, 3).map((item) => ({ id: item.id || item.dbId || item.name || "", name: item.name, type: item.type || "", excerpt: item.extracted_text || "" })),
       recentConversation: homeConversationHistory.slice(-10)
     };
   }
@@ -1070,9 +1185,13 @@
       };
 
       const currentDoc = s.document || {};
-      const docContext = (getActiveRoute() === "document-draft" && currentDoc.title)
+      const activeRoute = getActiveRoute();
+      const currentScreenContext = activeRoute === "screen-spec" ? screenSpecAgentContext(s) : null;
+      const docContext = (activeRoute === "document-draft" && currentDoc.title)
         ? `\n\n[현재 열람/편집 중인 문서 정보]\n- 문서 종류: ${currentDoc.docType || "PRD"}\n- 문서 제목: ${currentDoc.title}\n- 현재 목차/구획: 18개 구획 표준 Base PRD가 메인 화면에 로드되어 있음.\n사용자가 특정 구획이나 내용 수정을 요청하면 구체적인 가이드와 수정안을 제시하라.`
-        : "";
+        : currentScreenContext
+          ? `\n\n[현재 화면설계서 문맥]\n${JSON.stringify(currentScreenContext)}\nPRD·기능명세서와 확정된 화면 목록을 기준으로 현재 화면의 요구사항, 흐름, 누락, 검토 포인트만 제안하라.`
+          : "";
 
       const systemPrompt = `너는 AI 협업 워크스페이스 '링코(Lingo)'의 수석 프로덕트 컨설턴트야.
 현재 프로젝트 정보: 프로젝트명 "${s.project.name || ''}", 목표 "${s.project.goal || ''}".${docContext}
@@ -1100,7 +1219,9 @@
             projectId: s.project.id,
             conversationId: homeConversationId,
             message: userPrompt,
-            projectContext: buildLocalProjectContext(s),
+            projectContext: currentScreenContext
+              ? { ...buildLocalProjectContext(s), screenSpec: currentScreenContext }
+              : buildLocalProjectContext(s),
             onToken: (token) => {
               if (!currentAiAnswer && aiBody) aiBody.innerHTML = "";
               currentAiAnswer += token;
@@ -1619,7 +1740,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 ## 2. 타겟 사용자
 - **주요 사용자 (Primary User)**: IT 제품 기획자 및 프로덕트 매니저 (PM) \`프로젝트_확정\`
 - **보조 사용자 (Secondary User)**: UI/UX 디자이너, 프론트/백엔드 개발자, QA 엔지니어 \`프로젝트_확정\`
-- **근거 및 상태**: 실제 사양 전달 및 핸드오프 과정에서 병목을 겪는 3개 직군 대상 인터뷰 검증 \`조사_검증됨\`
+- **근거 및 상태**: 실제 사양 전달 및 업무전달 과정에서 병목을 겪는 3개 직군 대상 인터뷰 검증 \`조사_검증됨\`
 
 ## 3. 문제 정의
 - **문제 ID**: PROB-01 \`프로젝트_확정\`
@@ -1629,7 +1750,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
 ## 4. 목표 및 비목표
 - **제품 목표**: 표준 PRD 기반의 단일 진실 공급원(Single Source of Truth) 구축 \`프로젝트_확정\`
-- **사용자 목표**: 누락 없는 사양 검토와 직군별 피드백을 반영한 신속한 핸드오프 \`조사_검증됨\`
+- **사용자 목표**: 누락 없는 사양 검토와 직군별 피드백을 반영한 신속한 업무전달 \`조사_검증됨\`
 - **비목표 (제외 범위)**: 외부 프로젝트 관리 툴의 전체 데이터 자동 양방향 동기화 (현재 버전 제외) \`프로젝트_확정\`
 
 ## 5. 구현 범위 (MVP)
@@ -1654,7 +1775,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 - **REQ-03**: 후속 기능명세서 및 화면설계서와 100% 연동되는 요구사항 ID 체계 [필수 (Must)] \`프로젝트_확정\`
 
 ## 9. 핵심 사용자 흐름
-입력 → 처리 → 원본 대조 → 검토 → 핸드오프 단계별 시각 흐름 \`프로젝트_확정\`
+입력 → 처리 → 원본 대조 → 검토 → 업무전달 단계별 시각 흐름 \`프로젝트_확정\`
 
 ## 10. 가설 검증
 - **문제 가설**: 직군 간 맥락 부재가 재작업 원인의 60% 이상을 차지할 것이다. \`미검증_가설\`
@@ -1690,11 +1811,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const pName = projectName || "링코 워크스페이스";
     return {
       overview: `${pName}의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.`,
-      flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
+      flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 업무전달 실행.",
       requirements: [
         { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
         { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
-        { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
+        { id: "REQ-03", title: "업무전달 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
       ],
       exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
       done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
@@ -1705,7 +1826,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const pName = projectName || "링코 워크스페이스";
     return {
       overview: "기획·디자인·개발 직군 간의 맥락 연결 및 문서 작성을 돕는 협업 AI 워크스페이스",
-      flow: "입력 → 처리 → 원본 대조 → 검토 → 핸드오프",
+      flow: "입력 → 처리 → 원본 대조 → 검토 → 업무전달",
       requirements: [
         { id: "REQ-01", title: "18개 구획 기반 Base PRD 표준 자동 생성 기능", body: "자료 및 페르소나를 기반으로 순수 한국어 표준 PRD 초안 생성", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true },
         { id: "REQ-02", title: "직군별(개발/디자인/QA) 관점 검토 및 피드백", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: false },
@@ -1723,6 +1844,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
   function renderDocument() {
     const s = state();
     const doc = s.document;
+    window.LingoScreenSpec.renderDocumentNavigation();
     const targets = $$("#documentBodyDraft, #documentBodyReview, .document-body");
 
     if (!doc.title || (!doc.markdownContent && (!doc.sections || !doc.sections.overview))) {
@@ -1756,7 +1878,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               markdownContent: DEFAULT_PRD_MARKDOWN.replace(/링코 AI 협업 워크스페이스/g, projName),
               sections: {
                 overview: "기획·디자인·개발 직군 간의 맥락 연결 및 문서 작성을 돕는 협업 AI 워크스페이스",
-                flow: "입력 → 처리 → 원본 대조 → 검토 → 핸드오프",
+                flow: "입력 → 처리 → 원본 대조 → 검토 → 업무전달",
                 requirements: [
                   { id: "REQ-01", title: "18개 구획 기반 Base PRD 표준 자동 생성 기능", body: "자료 및 페르소나를 기반으로 순수 한국어 표준 PRD 초안 생성", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: true },
                   { id: "REQ-02", title: "직군별(개발/디자인/QA) 관점 검토 및 피드백", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", priority: "필수 (Must)", status: "프로젝트_확정", confirmed: false },
@@ -1784,11 +1906,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
               markdownContent: "",
               sections: {
                 overview: "프로젝트의 성공적인 추진을 위해 기획·디자인·개발 직군 간의 업무 사양과 요구사항을 정의합니다.",
-                flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 핸드오프 실행.",
+                flow: "사용자 요청 진입 → AI 맥락 매핑 → 직군별 검토 및 피드백 → 최종 업무전달 실행.",
                 requirements: [
                   { id: "REQ-01", title: "핵심 스펙 및 기능 사양", body: "링코 워크스페이스를 통한 맥락 연결 및 문서 자동화 지원", confirmed: true },
                   { id: "REQ-02", title: "직군별 파급력 검토", body: "개발자, 디자이너, QA 관점의 요구사항 충돌 및 예외 처리 검증", confirmed: false },
-                  { id: "REQ-03", title: "핸드오프 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
+                  { id: "REQ-03", title: "업무전달 산출물 보관", body: "최종 검토 완료 시 담당 직군으로 전달 명세서 배포", confirmed: true }
                 ],
                 exceptions: ["CASE-01 예외 처리: 데이터 입력 누락 시 경고 및 상태 복구 기능 지원."],
                 done: "모든 필수 요구사항이 검토를 통과하면 완료 상태로 업데이트합니다."
@@ -4352,13 +4474,60 @@ ${currentPathStr}
   let aiTaskRecommendations = [];
   let nextActionRequestKey = "";
   let nextActionLoading = false;
+  let nextActionError = "";
+  let nextActionEmptyReason = "";
+  const nextActionAdding = new Set();
+  const nextActionAddErrors = new Set();
+
+  function userRoles(s) {
+    const roles = Array.isArray(s.user?.roles) && s.user.roles.length
+      ? s.user.roles
+      : (s.user?.role ? [s.user.role] : []);
+    return [...new Set(roles.map((role) => String(role || "").trim()).filter(Boolean))];
+  }
+
+  function taskTitleKey(value) {
+    return String(value || "").trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, " ");
+  }
+
+  function isTaskRegistered(title, tasks = state().tasks || []) {
+    const key = taskTitleKey(title);
+    return Boolean(key) && tasks.some((task) => taskTitleKey(task.title || task.name) === key);
+  }
+
+  function conciseText(value, limit) {
+    const text = String(value || "").replace(/\s+/g, " ").trim();
+    return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+  }
+
+  function recommendationBackground(item) {
+    const sourceText = item.sources.map((source) => `${source.label}: ${source.evidence}`).join(" / ");
+    return [`[추천 직군: ${item.role}]`, item.description, `추천 이유: ${item.reason}`, `근거: ${sourceText}`].join(" · ");
+  }
 
   async function requestNextActions() {
     const s = state();
     if (!window.LingoAPI?.callFeature || nextActionLoading) return;
-    const requestKey = `${s.project.id || s.project.name}:${s.document?.version || ""}:${(s.tasks || []).length}:${(s.reviews || []).length}`;
+    const roles = userRoles(s);
+    if (!roles.length) {
+      aiTaskRecommendations = [];
+      nextActionEmptyReason = "담당 직군을 설정하면 현재 프로젝트에 맞는 다음 업무를 추천해 드립니다.";
+      nextActionError = "";
+      renderTasks();
+      return;
+    }
+    const requestKey = JSON.stringify({
+      project: s.project.id || s.project.name,
+      document: [s.document?.id || "", s.document?.version || ""],
+      roles,
+      tasks: (s.tasks || []).map((task) => [task.title || task.name, task.status]),
+      reviews: (s.reviews || []).map((review) => [review.id, review.status, review.applied]),
+      handoff: s.handoff?.status || ""
+    });
     if (nextActionRequestKey === requestKey) return;
     nextActionLoading = true;
+    nextActionError = "";
+    nextActionEmptyReason = "";
     nextActionRequestKey = requestKey;
     renderTasks();
     try {
@@ -4366,17 +4535,39 @@ ${currentPathStr}
         featureKey: "next_action",
         projectId: s.project.id || "",
         projectContext: buildLocalProjectContext(s),
-        userInput: "현재 프로젝트 상태와 내 역할을 기준으로 지금 실행할 다음 업무를 추천해 주세요."
+        featureContext: { userRoles: roles },
+        userInput: `현재 프로젝트 상태와 담당 직군(${roles.join(", ")})을 기준으로 지금 실행할 다음 업무를 추천해 주세요.`
       });
-      aiTaskRecommendations = (result.data.recommendations || []).map((item) => ({
-        title: item.title,
-        bg: [item.reason, item.expectedResult, ...(item.evidence || [])].filter(Boolean).join(" · "),
-        role: s.user.role || "프로젝트",
-        priority: item.priority
-      }));
+      const existingTasks = s.tasks || [];
+      aiTaskRecommendations = (result.data.recommendations || [])
+        .filter((item) => roles.includes(String(item.role || "").trim()))
+        .filter((item) => Array.isArray(item.sources) && item.sources.some((source) =>
+          [source?.type, source?.id, source?.label, source?.evidence].every((value) => String(value || "").trim())
+        ))
+        .filter((item) => !isTaskRegistered(item.title, existingTasks))
+        .slice(0, 3)
+        .map((item) => ({
+          role: conciseText(item.role, 24),
+          priority: ["high", "medium", "low"].includes(item.priority) ? item.priority : "medium",
+          title: conciseText(item.title, 80),
+          description: conciseText(item.description, 180),
+          reason: conciseText(item.reason, 180),
+          sources: item.sources.filter((source) =>
+            [source?.type, source?.id, source?.label, source?.evidence].every((value) => String(value || "").trim())
+          ).slice(0, 3).map((source) => ({
+            type: conciseText(source.type, 24),
+            id: conciseText(source.id, 80),
+            label: conciseText(source.label, 80),
+            evidence: conciseText(source.evidence, 160)
+          }))
+        }));
+      nextActionEmptyReason = aiTaskRecommendations.length
+        ? ""
+        : conciseText(result.data.emptyReason || "현재 담당 직군과 프로젝트 상태에서 추천할 새 업무가 없습니다.", 220);
     } catch (error) {
       nextActionRequestKey = "";
       aiTaskRecommendations = [];
+      nextActionError = "AI 다음 업무 추천을 불러오지 못했습니다. 화면을 다시 열어 재시도해 주세요.";
       console.error("[Next Action AI]", { status: error.status || 0, message: error.message });
     } finally {
       nextActionLoading = false;
@@ -4392,52 +4583,7 @@ ${currentPathStr}
       renderTasks();
     }));
     ["#taskFilter", "#taskSort", "#taskScope"].forEach((selector) => $(selector)?.addEventListener("change", renderTasks));
-
-    // Custom Add Task Modal Event Handlers
-    const backdrop = $("#addTaskModalBackdrop");
-    const modal = $("#addTaskModal");
-
-    const openModal = () => {
-      if (backdrop && modal) {
-        backdrop.style.display = "block";
-        modal.style.display = "block";
-        $("#newTaskName")?.focus();
-      }
-    };
-    const closeModal = () => {
-      if (backdrop && modal) {
-        backdrop.style.display = "none";
-        modal.style.display = "none";
-        if ($("#addTaskForm")) $("#addTaskForm").reset();
-      }
-    };
-
-    $("[data-add-task]")?.addEventListener("click", openModal);
-    $("#btnCancelAddTask")?.addEventListener("click", closeModal);
-    backdrop?.addEventListener("click", closeModal);
-
-    $("#addTaskForm")?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = $("#newTaskName")?.value.trim();
-      const background = $("#newTaskBackground")?.value.trim() || "기능 요구사항 연동 작업";
-      if (!name) return;
-
-      save((draft) => {
-        const ownerName = draft.user.name || "홍길동";
-        const ownerRole = draft.user.role || "기획자";
-        draft.tasks.unshift({
-          id: `task-${Date.now()}`,
-          status: "진행 중",
-          name: name,
-          background: background,
-          owner: `${ownerName} · ${ownerRole}`,
-          updated: "방금 전"
-        });
-      });
-
-      closeModal();
-      renderTasks();
-    });
+    bindCreateTaskModalEvents();
   }
 
   function filteredTasks() {
@@ -4473,7 +4619,7 @@ ${currentPathStr}
       taskListElem.innerHTML = `<table class="task-table"><thead><tr><th>상태</th><th>업무명</th><th>업무 배경</th><th>담당자</th><th>최근 업데이트</th><th>상태 변경</th></tr></thead><tbody>${tasks.map(taskRow).join("")}</tbody></table>`;
     }
     if (taskBoardElem) {
-      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${task.name}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${task.background}</p><small style="font-size:11.5px; color:#4a6296;">${task.owner} · ${task.updated}</small></article>`).join("") || `<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>`}</section>`).join("")}</div>`;
+      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${escapeHTML(task.title || task.name)}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${escapeHTML(task.background || "")}</p><small style="font-size:11.5px; color:#4a6296;">${escapeHTML(task.owner || "")} · ${escapeHTML(task.updated || "")}</small></article>`).join("") || `<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>`}</section>`).join("")}</div>`;
     }
 
     $$("[data-status-change]").forEach((select) => select.addEventListener("change", () => {
@@ -4493,53 +4639,100 @@ ${currentPathStr}
       const recommendations = aiTaskRecommendations;
 
       if (nextActionLoading) {
-        recBox.innerHTML = `<p class="help">프로젝트 맥락을 바탕으로 다음 업무를 분석 중입니다...</p>`;
+        recBox.innerHTML = `<div class="task-rec-state">프로젝트 맥락과 담당 직군을 바탕으로 다음 업무를 분석 중입니다...</div>`;
+        return;
+      }
+      if (nextActionError) {
+        recBox.innerHTML = `<div class="task-rec-state">${escapeHTML(nextActionError)}</div>`;
         return;
       }
       if (!recommendations.length) {
-        recBox.innerHTML = `<p class="help">AI 다음 업무 추천을 불러오지 못했습니다. 화면을 다시 열어 재시도해 주세요.</p>`;
+        recBox.innerHTML = `<div class="task-rec-state">${escapeHTML(nextActionEmptyReason || "추천할 새 업무가 없습니다.")}</div>`;
         return;
       }
 
-      recBox.innerHTML = recommendations.map((item, idx) => `
-        <button class="recommendation-card sub-rec" type="button" data-add-rec="${idx}" style="text-align:left; padding:16px; border-radius:14px; background:#ffffff; border:1px solid #e1e8f5; transition:all 0.2s ease;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span class="status-pill warning" style="font-size:11px;">${item.role} 관점</span>
-            <span style="font-size:12px; color:#3b82f6; font-weight:600;">+ 추가하기</span>
-          </div>
-          <strong style="display:block; font-size:13.5px; font-weight:700; color:#202e46; margin-bottom:4px;">${item.title}</strong>
-          <p style="font-size:12px; color:#68758d; margin:0; line-height:1.4;">${item.bg}</p>
-        </button>
-      `).join("");
+      const priorityLabels = { high: "높음", medium: "보통", low: "낮음" };
+      recBox.innerHTML = recommendations.map((item, idx) => {
+        const added = isTaskRegistered(item.title);
+        const adding = nextActionAdding.has(taskTitleKey(item.title));
+        const addError = nextActionAddErrors.has(taskTitleKey(item.title));
+        return `
+          <article class="task-recommendation-card">
+            <div class="task-rec-badges">
+              <span class="task-rec-badge">${escapeHTML(item.role)}</span>
+              <span class="task-rec-badge priority-${escapeHTML(item.priority)}">${escapeHTML(priorityLabels[item.priority] || "보통")}</span>
+            </div>
+            <h3 class="task-rec-title">${escapeHTML(item.title)}</h3>
+            <section class="task-rec-section">
+              <h4>해야 할 일</h4>
+              <p>${escapeHTML(item.description)}</p>
+            </section>
+            <section class="task-rec-section">
+              <h4>왜 지금 해야 하는지</h4>
+              <p>${escapeHTML(item.reason)}</p>
+            </section>
+            <section class="task-rec-section">
+              <h4>근거 · Source</h4>
+              <ul class="task-rec-sources">
+                ${item.sources.map((source) => `<li class="task-rec-source"><strong>${escapeHTML(source.label)}</strong> · ${escapeHTML(source.type)} ${source.id ? `#${escapeHTML(source.id)}` : ""}<br>${escapeHTML(source.evidence)}</li>`).join("")}
+              </ul>
+            </section>
+            <button class="task-rec-add ${added ? "is-added" : (addError ? "is-error" : "")}" type="button" data-add-rec="${idx}" ${added || adding ? "disabled" : ""}>
+              ${added ? "✓ 업무에 추가됨" : (adding ? "추가 중..." : (addError ? "저장 실패 · 다시 시도" : "업무로 추가"))}
+            </button>
+          </article>
+        `;
+      }).join("");
 
       $$("[data-add-rec]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const rec = recommendations[btn.dataset.addRec];
-          if (!rec) return;
-
-          save((draft) => {
-            draft.tasks.unshift({
-              id: `task-${Date.now()}`,
-              status: "진행 중",
+          const key = taskTitleKey(rec?.title);
+          if (!rec || !key || nextActionAdding.has(key) || isTaskRegistered(rec.title)) return;
+          nextActionAdding.add(key);
+          nextActionAddErrors.delete(key);
+          renderTasks();
+          const s = state();
+          const primaryRole = s.user?.role || userRoles(s)[0] || "";
+          const priorityMap = { high: "높음", medium: "보통", low: "낮음" };
+          try {
+            await window.LingoTaskSync.upsertTask({
+              id: crypto.randomUUID(),
+              projectId: s.project?.id || "",
+              documentId: s.document?.id || "",
+              title: rec.title,
               name: rec.title,
-              background: rec.bg,
-              owner: `${draft.user.name || '홍길동'} · ${rec.role}`,
+              description: rec.description,
+              background: recommendationBackground(rec),
+              status: "진행 중",
+              isCompleted: false,
+              priority: priorityMap[rec.priority] || "보통",
+              originType: "ai_recommendation",
+              recommendationRole: rec.role,
+              recommendationSources: rec.sources,
+              assignee: { name: s.user?.name || "담당자", role: primaryRole },
+              owner: [s.user?.name || "담당자", primaryRole].filter(Boolean).join(" · "),
               updated: "방금 전"
             });
-          });
-
-          renderTasks();
+          } catch (error) {
+            nextActionAddErrors.add(key);
+            console.error("[Next Action Task Save]", { message: error.message });
+          } finally {
+            nextActionAdding.delete(key);
+            renderTasks();
+          }
         });
       });
     }
   }
 
   function taskRow(task) {
-    return `<tr><td><span class="status-pill"><span class="status-dot"></span>${task.status}</span></td><td><strong>${task.name}</strong></td><td>${task.background}</td><td>${task.owner}</td><td>${task.updated}</td><td><select class="select" data-status-change="${task.id}" aria-label="${task.name} 상태 변경">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
+    const title = task.title || task.name || "";
+    return `<tr><td><span class="status-pill"><span class="status-dot"></span>${escapeHTML(task.status || "")}</span></td><td><strong>${escapeHTML(title)}</strong></td><td>${escapeHTML(task.background || "")}</td><td>${escapeHTML(task.owner || "")}</td><td>${escapeHTML(task.updated || "")}</td><td><select class="select" data-status-change="${escapeHTML(task.id || "")}" aria-label="${escapeHTML(title)} 상태 변경">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
   }
 
   // ========================================================
-  // Handoff
+  // 업무전달
   // ========================================================
   function renderHandoff() {
     const s = state();

@@ -21,6 +21,7 @@ function validateValue(value, schema, path, errors) {
     if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${path}: 최댓값보다 큽니다.`);
   }
   if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) errors.push(`${path}: 항목 수가 너무 적습니다.`);
     if (schema.maxItems !== undefined && value.length > schema.maxItems) errors.push(`${path}: 항목 수가 너무 많습니다.`);
     value.forEach((item, index) => validateValue(item, schema.items, `${path}[${index}]`, errors));
     return;

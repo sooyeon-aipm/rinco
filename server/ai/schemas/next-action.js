@@ -4,28 +4,41 @@ const OUTPUT_SCHEMA = Object.freeze({
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["summary", "recommendations", "blockers"],
+    required: ["recommendations", "emptyReason"],
     properties: {
-      summary: { type: "string" },
       recommendations: {
         type: "array",
         maxItems: 3,
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["priority", "title", "reason", "evidence", "expectedResult", "prerequisites", "actionKey"],
+          required: ["role", "priority", "title", "description", "reason", "sources"],
           properties: {
-            priority: { type: "integer", minimum: 1, maximum: 3 },
+            role: { type: "string" },
+            priority: { type: "string", enum: ["high", "medium", "low"] },
             title: { type: "string" },
+            description: { type: "string" },
             reason: { type: "string" },
-            evidence: { type: "array", items: { type: "string" } },
-            expectedResult: { type: "string" },
-            prerequisites: { type: "array", items: { type: "string" } },
-            actionKey: { type: ["string", "null"], enum: ["document_create", "role_review", "review_feedback", "next_action", null] }
+            sources: {
+              type: "array",
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["type", "id", "label", "evidence"],
+                properties: {
+                  type: { type: "string", enum: ["document", "review", "task", "handoff", "project_source"] },
+                  id: { type: "string" },
+                  label: { type: "string" },
+                  evidence: { type: "string" }
+                }
+              }
+            }
           }
         }
       },
-      blockers: { type: "array", items: { type: "string" } }
+      emptyReason: { type: "string" }
     }
   }
 });

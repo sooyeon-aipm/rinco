@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/components.css">
   <link rel="stylesheet" href="assets/css/pages.css">
+  <link rel="stylesheet" href="assets/css/screen-spec.css?v=ai-flow-v4">
 </head>
 <body data-route="home">
   <!-- 온보딩/홈 화면용 상단 심플 헤더 -->
@@ -118,14 +119,14 @@
             </a>
           </li>
           <li>
-            <a class="nav-link" href="#/handoff" data-route="handoff" title="핸드오프">
+            <a class="nav-link" href="#/handoff" data-route="handoff" title="업무전달">
               <span class="nav-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="22" y1="2" x2="11" y2="13"></line>
                   <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                 </svg>
               </span>
-              <span class="nav-label">핸드오프</span>
+              <span class="nav-label">업무전달</span>
             </a>
           </li>
         </ul>
@@ -204,7 +205,7 @@
         <li><a class="nav-link" href="#/document-draft" data-route="document-draft"><span class="nav-label">AI 문서작성</span></a></li>
         <li><a class="nav-link" href="#/role-review" data-route="role-review"><span class="nav-label">관점별 검토</span></a></li>
         <li><a class="nav-link" href="#/tasks" data-route="tasks"><span class="nav-label">업무 대시보드</span></a></li>
-        <li><a class="nav-link" href="#/handoff" data-route="handoff"><span class="nav-label">핸드오프</span></a></li>
+        <li><a class="nav-link" href="#/handoff" data-route="handoff"><span class="nav-label">업무전달</span></a></li>
       </ul>
     </nav>
 
@@ -217,7 +218,7 @@
           <a href="#/document-draft" data-route="document-draft">AI 문서작성</a>
           <a href="#/role-review" data-route="role-review">관점별 검토</a>
           <a href="#/tasks" data-route="tasks">업무 대시보드</a>
-          <a href="#/handoff" data-route="handoff">Handoff</a>
+          <a href="#/handoff" data-route="handoff">업무전달</a>
         </nav>
         <button class="icon-button" type="button" data-notify-open aria-label="알림 열기">🔔</button>
       </header>
@@ -401,9 +402,10 @@
                     <legend class="label">
                       <span>담당 직군</span>
                       <span class="required">*</span>
+                      <span class="choice-hint">복수 선택 가능</span>
                     </legend>
-                    <div class="choice-grid" data-choice-group="role">
-                      <button class="choice" type="button" data-value="기획자" aria-pressed="true" onclick="window.selectChoiceOption(this)">기획자</button>
+                    <div class="choice-grid" data-choice-group="role" data-choice-multiple="true" aria-label="담당 직군 복수 선택">
+                      <button class="choice" type="button" data-value="기획자" aria-pressed="false" onclick="window.selectChoiceOption(this)">기획자</button>
                       <button class="choice" type="button" data-value="개발자" onclick="window.selectChoiceOption(this)">개발자</button>
                       <button class="choice" type="button" data-value="디자이너" onclick="window.selectChoiceOption(this)">디자이너</button>
                       <button class="choice" type="button" data-value="QA" onclick="window.selectChoiceOption(this)">QA</button>
@@ -600,6 +602,9 @@
           </div>
         </section>
 
+        <section id="view-screen-spec" class="view-panel" data-view="screen-spec" aria-label="화면설계서"></section>
+        <section id="view-screen-spec-review" class="view-panel" data-view="screen-spec-review" aria-label="화면설계서 관점별 검토"></section>
+
         <!-- 5. AI 문서 작성 뷰 (PRD / 기능명세서 / 화면설계서 연계) -->
         <section id="view-document-draft" class="view-panel" data-view="document-draft">
           <section class="content wide" aria-labelledby="draftTitle">
@@ -662,7 +667,7 @@
                 </div>
                 <p class="help" id="reviewLive" role="status" aria-live="polite">직무별로 확인이 필요한 내용을 정리했습니다.</p>
                 <div class="review-list" id="reviewList"></div>
-                <a class="button primary-btn full" href="#/handoff" style="text-decoration:none;">핸드오프 준비하기 →</a>
+                <a class="button primary-btn full" href="#/handoff" style="text-decoration:none;">업무전달 준비하기 →</a>
               </aside>
             </div>
           </section>
@@ -713,16 +718,16 @@
 
             <section class="project-summary glass-panel" aria-labelledby="nextTaskTitle" style="margin-top:32px; padding:24px; border-radius:18px; background:rgba(255,255,255,0.75);">
               <p class="eyebrow" style="color:#4a6296; font-weight:700; font-size:12px; margin-bottom:4px;">✨ 링코 AI 추천</p>
-              <h2 id="nextTaskTitle" style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 16px;">다음 추천 작업 (원클릭 등록)</h2>
-              <div class="recommendations-grid" id="aiTaskRecommendations" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;"></div>
+              <h2 id="nextTaskTitle" style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 16px;">AI 다음 추천 작업</h2>
+              <div class="recommendations-grid task-recommendations-grid" id="aiTaskRecommendations" aria-live="polite"></div>
             </section>
           </section>
         </section>
 
-        <!-- 8. 핸드오프 뷰 -->
+        <!-- 8. 업무전달 뷰 -->
         <section id="view-handoff" class="view-panel" data-view="handoff">
           <section class="content" aria-labelledby="handoffTitle">
-            <p class="eyebrow">HANDOFF</p>
+            <p class="eyebrow">업무전달</p>
             <h1 class="page-title" id="handoffTitle">개발팀에 업무를 전달할게요.</h1>
             <p class="lead">전달 실행 전 담당자, 자료, 영향 범위를 마지막으로 확인합니다.</p>
             <div class="handoff-grid" style="margin-top:28px;">
@@ -832,6 +837,7 @@
   <script src="assets/js/supabase-client.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/components.js"></script>
+  <script src="assets/js/screen-spec.js?v=ai-flow-v4"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ const documentCreate = require("./prompts/document-create");
 const roleReview = require("./prompts/role-review");
 const reviewFeedback = require("./prompts/review-feedback");
 const nextAction = require("./prompts/next-action");
+const screenSpecProposal = require("./prompts/screen-spec-proposal");
 const { getDocumentPrompt } = require("./documents");
 const { getOutputSchema } = require("./schemas");
 
@@ -13,7 +14,8 @@ const FEATURE_PROMPTS = Object.freeze({
   [FEATURE_KEYS.DOCUMENT_CREATE]: documentCreate,
   [FEATURE_KEYS.ROLE_REVIEW]: roleReview,
   [FEATURE_KEYS.REVIEW_FEEDBACK]: reviewFeedback,
-  [FEATURE_KEYS.NEXT_ACTION]: nextAction
+  [FEATURE_KEYS.NEXT_ACTION]: nextAction,
+  [FEATURE_KEYS.SCREEN_SPEC_PROPOSAL]: screenSpecProposal
 });
 
 function invalidRequest(message) {
