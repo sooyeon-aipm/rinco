@@ -30,7 +30,7 @@
       if (store) {
         store.update((draft) => {
           const projName = draft.project.name || "링코 프로젝트";
-          let docTitle = `${projName} 기능명세서`;
+          let docTitle = `${projName} 기능정의서`;
           if (type === "meeting") docTitle = `${projName} 회의록 및 결정사항 정리`;
           if (type === "newdoc") docTitle = `${projName} 신규 요구사항 명세서`;
 

@@ -4,6 +4,8 @@
 .ss-document-steps .button { position:relative; width:100%; min-width:0; min-height:36px; height:36px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:10px; background:transparent; box-shadow:none; color:var(--color-text-secondary); font-size:13.5px; font-weight:700; line-height:1; white-space:nowrap; }
 .ss-document-steps .button + .button::before { content:""; position:absolute; top:8px; bottom:8px; left:0; width:1px; background:rgba(70,85,112,.18); }
 .ss-document-steps .button[data-state="complete"] { background:rgba(112,133,196,.10); color:var(--color-text); }
+.ss-document-steps .button[data-state="available"] { color:var(--color-primary); background:rgba(112,133,196,.05); }
+.ss-document-steps .button[data-state="available"]:hover { background:rgba(112,133,196,.12); }
 .ss-document-steps .button[data-state="pending"] { color:var(--color-text-muted); }
 .ss-document-steps .button:hover:not(:disabled):not([aria-current="step"]) { background:rgba(255,255,255,.82); color:var(--color-text); }
 .ss-document-steps .button[aria-current="step"] { background:var(--color-primary); color:white; }
@@ -50,6 +52,7 @@
 #view-screen-spec dialog.screen-proposal { width:640px; max-height:80vh; overflow:auto; padding:28px; border:1px solid var(--color-border); border-radius:16px; color:var(--color-text); background:white; box-shadow:0 24px 80px #202e4633; }
 #view-screen-spec dialog::backdrop { background:rgba(32,46,70,.34); }
 #view-screen-spec .screen-proposal > * { margin:0 0 16px; }
+#view-screen-spec .screen-proposal-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 #view-screen-spec .screen-proposal h2 { font-size:21px; }
 #view-screen-spec .ss-modal-references { padding:12px; background:var(--color-page); border-radius:8px; }
 #view-screen-spec .screen-proposal-list { padding:0; list-style:none; display:grid; gap:8px; }
@@ -110,3 +113,5 @@
 #view-screen-spec-review .review-card { padding:16px; border:1px solid var(--color-border); border-radius:12px; background:var(--color-page); }
 #view-screen-spec-review .review-card .help { margin:8px 0 0; }
 #view-screen-spec-review .ai-panel .button { width:100%; margin-top:20px; }
+#view-role-review .review-actions { display:flex; flex-direction:column; gap:12px; margin-top:16px; }
+#view-role-review .review-actions .button { margin-top:0; }

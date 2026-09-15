@@ -35,13 +35,6 @@
           </a>
         </div>
         <div style="display:flex; align-items:center; gap:4px;">
-          <button class="icon-button sidebar-mode-toggle-btn" id="btnToggleSidebarMode" type="button" aria-label="메뉴 및 채팅 전환" title="메뉴 / AI 채팅 전환" style="display:none; width:30px; height:30px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-          </button>
           <button class="sidebar-toggle-btn" type="button" data-sidebar-toggle aria-label="사이드바 접기/펼치기" title="사이드바 토글">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -158,9 +151,9 @@
         <div class="sidebar-chat-composer" style="margin-top:auto; padding-top:6px; position:sticky; bottom:0; background:transparent;">
           <!-- 초기 웰컴 추천 칩 (대화 시작 전 노출, 대화 시작 시 웰컴헤더와 함께 숨김 또는 컴포저 연동) -->
           <div id="chatSuggestionChips" class="chat-suggestion-chips" style="margin-bottom:8px; display:flex; flex-direction:column; gap:6px;">
-            <button class="chat-suggestion-chip" type="button" data-suggest="우리 프로젝트의 18개 구획 표준 Base PRD 작성을 위한 인터뷰 질문을 시작해줘.">
+            <button class="chat-suggestion-chip" type="button" data-suggest="PRD 핵심 정보 입력 화면으로 이동해줘.">
               <span class="chip-icon">📄</span>
-              <span class="chip-text">PRD 작성 시작하기</span>
+              <span class="chip-text">PRD 생성</span>
             </button>
             <button class="chat-suggestion-chip" type="button" data-suggest="지금 프로젝트 상황에서 뭐부터 해야해?">
               <span class="chip-icon">💬</span>
@@ -224,6 +217,17 @@
 
     <!-- 메인 콘텐츠 영역 -->
     <main class="main" id="main">
+      <!-- 워크스페이스 상단 Topbar (기존 공통 전역 메뉴) -->
+      <header class="topbar" id="appTopbar">
+        <nav class="topbar-nav" id="topbarNav" aria-label="빠른 메뉴">
+          <a href="#/dashboard" data-route="dashboard">프로젝트 홈</a>
+          <a href="#/document-draft" data-route="document-draft">AI 문서작성</a>
+          <a href="#/role-review" data-route="role-review">관점별 검토</a>
+          <a href="#/tasks" data-route="tasks">업무 대시보드</a>
+          <a href="#/handoff" data-route="handoff">업무전달</a>
+        </nav>
+        <button class="icon-button" type="button" data-notify-open aria-label="알림 열기">🔔</button>
+      </header>
       <!-- ======================================================== -->
       <!-- SPA View Panels Container                                 -->
       <!-- ======================================================== -->
@@ -341,8 +345,8 @@
                         </svg>
                       </div>
                       <strong>참고 문서 및 자료 업로드</strong>
-                      <p class="help" id="uploadHelp">기획서, 요구사항 명세, 회의록을 추가하면 AI가 맥락을 함께 파악합니다.</p>
-                      <input id="sourceFiles" type="file" multiple aria-describedby="uploadHelp uploadStatus">
+                      <p class="help" id="uploadHelp">TXT, MD, JSON, CSV, PDF, DOCX 자료의 텍스트를 추출해 AI 맥락에 반영합니다.</p>
+                      <input id="sourceFiles" type="file" multiple accept=".txt,.md,.json,.csv,.pdf,.docx" aria-describedby="uploadHelp uploadStatus">
                     </div>
                     <div class="file-list" id="fileList"></div>
                     <p class="help status-msg" id="uploadStatus" role="status" aria-live="polite"></p>
@@ -475,8 +479,8 @@
                   <h2>AI 추천</h2>
                 </div>
                 <div class="quick-cards-grid">
-                  <!-- PRD 만들기 (보라-블루 그라데이션 카드) -->
-                  <div class="quick-card primary-gradient-card" onclick="window.LingoClickRecommendation('doc', '우리 프로젝트의 18개 구획 표준 Base PRD를 작성해줘.')">
+                  <!-- PRD 생성 (보라-블루 그라데이션 카드) -->
+                  <div class="quick-card primary-gradient-card" onclick="window.LingoClickRecommendation('doc', '우리 프로젝트의 18개 구획 표준 Base PRD를 생성해줘.')">
                     <div class="card-left-info">
                       <span class="card-white-icon" aria-hidden="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -486,9 +490,9 @@
                           <line x1="16" y1="17" x2="8" y2="17"></line>
                         </svg>
                       </span>
-                      <strong>PRD 만들기</strong>
+                      <strong>PRD 생성</strong>
                     </div>
-                    <button class="card-arrow-circle white-circle" type="button" aria-label="PRD 만들기 시작">
+                    <button class="card-arrow-circle white-circle" type="button" aria-label="PRD 생성 시작">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="9 18 15 12 9 6"></polyline>
                       </svg>
@@ -539,14 +543,6 @@
                 <!-- 컨트롤 바 -->
                 <div class="db-control-bar">
                   <div class="db-title-group">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <line x1="8" y1="6" x2="21" y2="6"></line>
-                      <line x1="8" y1="12" x2="21" y2="12"></line>
-                      <line x1="8" y1="18" x2="21" y2="18"></line>
-                      <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                      <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                      <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                    </svg>
                     <h2>작업 현황</h2>
                   </div>
 
@@ -604,11 +600,11 @@
         <section id="view-screen-spec" class="view-panel" data-view="screen-spec" aria-label="화면설계서"></section>
         <section id="view-screen-spec-review" class="view-panel" data-view="screen-spec-review" aria-label="화면설계서 관점별 검토"></section>
 
-        <!-- 5. AI 문서 작성 뷰 (PRD / 기능명세서 / 화면설계서 연계) -->
+        <!-- 5. AI 문서 작성 뷰 (PRD / 기능정의서 / 화면설계서 연계) -->
         <section id="view-document-draft" class="view-panel" data-view="document-draft">
           <section class="content wide" aria-labelledby="draftTitle">
             <div class="doc-workspace layout-two">
-              <article class="document" aria-label="기능명세서 문서">
+                <article class="document" aria-label="기능정의서 문서">
                 <p class="eyebrow">문서 초안 · <span data-doc-version></span> · <span style="color:#2b6cb0; font-weight:600;">클릭하여 자유롭게 편집할 수 있습니다</span></p>
                 <h1 class="page-title doc-title-editable" id="draftTitle" data-doc-title contenteditable="true" spellcheck="false" title="클릭하여 제목을 바로 수정할 수 있습니다"></h1>
                 <div class="document-body" id="documentBodyDraft"></div>
@@ -616,7 +612,7 @@
               <aside class="ai-panel glass-panel" aria-labelledby="aiTitle">
                 <p class="eyebrow">AI DOCUMENT</p>
                 <h2 id="aiTitle">AI 문서 작성</h2>
-                <p class="help" id="aiDocSubtitle" data-doc-subtitle>맞춤형 기능명세서를 작성 중입니다.</p>
+                <p class="help" id="aiDocSubtitle" data-doc-subtitle>맞춤형 기능정의서를 생성 중입니다.</p>
                 <div class="progress" aria-label="문서 작성 진행률"><span id="aiDocProgress" style="width:0%;"></span></div>
                 <p class="status-pill" id="aiDocStatus" style="margin-top:8px;"><span class="status-dot"></span>작성 정보 확인 중</p>
                 
@@ -666,8 +662,10 @@
                 </div>
                 <p class="help" id="reviewLive" role="status" aria-live="polite">직무별로 확인이 필요한 내용을 정리했습니다.</p>
                 <div class="review-list" id="reviewList"></div>
-                <button class="button primary-btn full" type="button" data-create-feature-spec>검토 결과를 반영해 기능정의서 만들기 →</button>
-                <a class="button primary-btn full" href="#/handoff" style="text-decoration:none;">업무전달 준비하기 →</a>
+                <div class="review-actions">
+                  <button class="button primary-btn full" type="button" data-create-feature-spec>기능정의서 생성 →</button>
+                  <a class="button primary-btn full" href="#/handoff" style="text-decoration:none;">업무전달 준비하기 →</a>
+                </div>
               </aside>
             </div>
           </section>
@@ -739,7 +737,7 @@
                   </div>
                   <div class="field">
                     <span class="label">전달 자료</span>
-                    <div class="req-card">✓ 기능명세서 v1.0</div>
+                    <div class="req-card">✓ 기능정의서 v1.0</div>
                     <div class="req-card">✓ 주요 요구사항 명세서</div>
                   </div>
                   <div class="field">
@@ -832,6 +830,8 @@
   <script src="assets/js/supabase-client.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/components.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="assets/js/screen-spec.js?v=ai-flow-v4"></script>
   <script src="assets/js/app.js"></script>
 </body>

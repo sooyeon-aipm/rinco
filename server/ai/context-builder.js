@@ -1,7 +1,7 @@
 const { getRecentMessages } = require("./conversation-repository");
 
 const MAX_CONTEXT_ITEMS = 8;
-const MAX_SOURCE_CHARACTERS = 1200;
+const MAX_SOURCE_CHARACTERS = 1600;
 
 function truncate(value, limit = 600) {
   const text = String(value || "").trim();

@@ -130,28 +130,16 @@
     }
   }
 
-  async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL }) {
+  async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL, diagnosticRequestId = "" }) {
     const accessToken = await window.LingoSupabase?.getAccessToken?.();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
-    let response;
-    try {
-      response = await fetch(`${getApiBaseUrl()}/api/ai-feature`, {
-        method: "POST",
-        headers: requestHeaders(accessToken),
-        body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model }),
-        signal: controller.signal
-      });
-    } catch (error) {
-      if (error.name === "AbortError") {
-        const timeoutError = new Error("AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.");
-        timeoutError.status = 504;
-        throw timeoutError;
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
+    const response = await fetch(`${getApiBaseUrl()}/api/ai-feature`, {
+      method: "POST",
+      headers: {
+        ...requestHeaders(accessToken),
+        ...(diagnosticRequestId ? { "X-Rinco-Diagnostic-Request-Id": diagnosticRequestId } : {})
+      },
+      body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model })
+    });
     if (!response.ok) throw await createApiError(response, "AI 기능 요청에 실패했습니다.");
     return response.json();
   }

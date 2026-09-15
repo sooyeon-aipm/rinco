@@ -8,6 +8,17 @@
   const cacheKey = (type) => type === "PRD" ? "prdDocument" : "funcSpecDocument";
   let renderVersion = 0;
   let canvasZoom = 100;
+  const SCREEN_PROPOSAL_INITIAL_MESSAGES = [
+    "화면 목록을 정리하고 있어요...",
+    "문서에서 필요한 화면을 찾고 있어요...",
+    "화면 간 흐름을 살펴보고 있어요..."
+  ];
+  const SCREEN_PROPOSAL_LONG_MESSAGES = [
+    "화면 구조를 구성하고 있어요...",
+    "필요한 화면을 하나씩 정리하고 있어요...",
+    "화면 목록을 다듬고 있어요..."
+  ];
+  const proposalLoadingTimers = new WeakMap();
 
   const MIN_CANVAS_ZOOM = 20;
   const MAX_CANVAS_ZOOM = 200;
@@ -67,10 +78,7 @@
   function openDocument(type) {
     const state = window.LingoStore.get();
     const target = getDocument(state, type);
-    if (!hasContent(target)) {
-      window.switchDocument?.(type);
-      return;
-    }
+    if (!hasContent(target)) return;
     if (typeOf(state.document) !== type) {
       state[cacheKey(typeOf(state.document))] = structuredClone(state.document);
       state.document = structuredClone(target);
@@ -106,7 +114,19 @@
 
   async function requestProposal(identities, statusNode, requestButton) {
     requestButton.disabled = true;
-    statusNode.textContent = "AI가 PRD와 기능명세서에서 화면 후보를 찾고 있습니다...";
+    let elapsedSteps = 0;
+    const updateMessage = () => {
+      const message = elapsedSteps < SCREEN_PROPOSAL_INITIAL_MESSAGES.length
+        ? SCREEN_PROPOSAL_INITIAL_MESSAGES[elapsedSteps]
+        : SCREEN_PROPOSAL_LONG_MESSAGES[(elapsedSteps - SCREEN_PROPOSAL_INITIAL_MESSAGES.length) % SCREEN_PROPOSAL_LONG_MESSAGES.length];
+      statusNode.textContent = message;
+    };
+    updateMessage();
+    const timer = setInterval(() => {
+      elapsedSteps += 1;
+      updateMessage();
+    }, 5000);
+    proposalLoadingTimers.set(statusNode, () => clearInterval(timer));
     try {
       const state = window.LingoStore.get();
       const currentIdentities = await Promise.all(types.map(type => identity(state, type)));
@@ -150,6 +170,10 @@
     } catch (error) {
       requestButton.disabled = false;
       statusNode.textContent = error?.message || "화면 목록 제안을 받지 못했습니다. 다시 시도해 주세요.";
+    } finally {
+      const stopTimer = proposalLoadingTimers.get(statusNode);
+      stopTimer?.();
+      proposalLoadingTimers.delete(statusNode);
     }
   }
 
@@ -318,19 +342,78 @@
     fillNavigation(nav, typeOf(window.LingoStore.get().document));
   }
 
+  function flowState(state) {
+    if (window.LingoDocumentFlow?.get) return window.LingoDocumentFlow.get(state);
+    const hasPrd = hasContent(getDocument(state, "PRD"));
+    const hasFeature = hasContent(getDocument(state, "기능정의서"));
+    const hasScreen = Boolean(state.screenSpec?.proposal?.screens?.length);
+    return {
+      prd: { exists: hasPrd, available: true },
+      feature: { exists: hasFeature, available: hasPrd },
+      screen: { exists: hasScreen, available: hasFeature }
+    };
+  }
+
+  async function startScreenSpecGeneration() {
+    window.navigate("screen-spec");
+    await render();
+    const request = document.querySelector("#view-screen-spec .screen-proposal-actions .primary-btn");
+    if (request && !request.disabled) request.click();
+  }
+
+  function showGenerationConfirm(type) {
+    const documentName = type === "기능정의서" ? "기능정의서" : "화면설계서";
+    const dialog = document.createElement("dialog");
+    dialog.className = "modal";
+    dialog.setAttribute("aria-labelledby", "documentGenerationConfirmTitle");
+    dialog.innerHTML = `
+      <div class="modal-header"><h2 id="documentGenerationConfirmTitle">${documentName}를 생성하시겠습니까?</h2></div>
+      <div class="modal-body"><p class="help">기존 중앙 작업영역에서 ${documentName} 생성 과정을 시작합니다.</p></div>
+      <div class="modal-footer"><button class="button ghost-btn" type="button" data-confirm-cancel>취소</button><button class="button primary-btn" type="button" data-confirm-create>${documentName} 생성</button></div>`;
+    const close = () => { dialog.close(); dialog.remove(); };
+    dialog.querySelector("[data-confirm-cancel]").addEventListener("click", close);
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+    dialog.querySelector("[data-confirm-create]").addEventListener("click", () => {
+      close();
+      if (type === "기능정의서") window.LingoStartFeatureSpecGeneration?.();
+      else startScreenSpecGeneration();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function requestGenerationEntry(type) {
+    const state = window.LingoStore.get();
+    const flow = flowState(state);
+    const step = type === "기능정의서" ? flow.feature : flow.screen;
+    if (!step.available) return;
+    if (step.exists) {
+      if (type === "기능정의서") openDocument(type);
+      else window.navigate("screen-spec");
+      return;
+    }
+    showGenerationConfirm(type);
+  }
+
   function fillNavigation(nav, current) {
     const state = window.LingoStore.get();
+    const flow = flowState(state);
     nav.setAttribute("aria-label", "문서 흐름");
     nav.replaceChildren();
     [...types, "화면설계서"].forEach((type) => {
-      const exists = type === "화면설계서" ? Boolean(state.screenSpec?.proposal) : hasContent(getDocument(state, type));
+      const stepFlow = type === "PRD" ? flow.prd : type === "기능정의서" ? flow.feature : flow.screen;
+      const exists = stepFlow.exists;
+      const canAccess = stepFlow.available;
       const step = button(`${current === type ? "" : exists ? "✓ " : ""}${type}`);
-      step.dataset.state = current === type ? "active" : exists ? "complete" : "pending";
+      step.dataset.state = current === type ? "active" : exists ? "complete" : canAccess ? "available" : "pending";
       step.setAttribute("aria-label", type);
       step.setAttribute("aria-pressed", String(current === type));
       if (current === type) step.setAttribute("aria-current", "step");
-      step.title = current === type ? "현재 문서" : exists ? "문서 열기" : "새 문서 작성";
-      step.addEventListener("click", () => type === "화면설계서" ? window.navigate("screen-spec") : openDocument(type));
+      step.disabled = !canAccess || current === type;
+      step.title = current === type ? "현재 문서" : exists ? "문서 보기" : canAccess ? `${type} 생성` : "이전 문서를 먼저 생성해 주세요";
+      if (canAccess && current !== type) {
+        step.addEventListener("click", () => requestGenerationEntry(type));
+      }
       nav.append(step);
     });
   }
@@ -579,9 +662,12 @@
     const openReview = button(`관점별 검토 ${generated?.reviews?.length || 0}개 보기 →`);
     openReview.disabled = !generated;
     openReview.addEventListener("click", () => window.navigate("screen-spec-review"));
+    const handoff = button("업무전달 준비 →");
+    handoff.disabled = !generated;
+    handoff.addEventListener("click", () => window.navigate("handoff"));
     right.append(specList);
     if (generated) right.append(generate, status);
-    right.append(openReview);
+    right.append(openReview, handoff);
     workspace.append(documentPanel, right);
     content.append(workspace);
   }
@@ -631,7 +717,6 @@
 
   function renderProposal(content, identities, proposal) {
     const section = element("dialog", "", "screen-proposal");
-    section.addEventListener("cancel", event => { event.preventDefault(); section.close(); window.navigate("document-draft"); });
     section.setAttribute("aria-labelledby", "screenProposalTitle");
     const title = element("h2", "화면 목록 선택");
     title.id = "screenProposalTitle";
@@ -641,17 +726,26 @@
       const doc = getDocument(state, type);
       return `${type}: ${doc?.title || "문서 없음"}`;
     }).join(" · "), "help ss-modal-references"));
-    const close = button("닫기");
-    close.addEventListener("click", () => { section.close(); window.navigate("document-draft"); });
-    section.append(close);
     const proposalStatus = element("p", "", "help");
     proposalStatus.setAttribute("role", "status");
+    const close = button("닫기");
+    const closeModal = () => {
+      proposalLoadingTimers.get(proposalStatus)?.();
+      proposalLoadingTimers.delete(proposalStatus);
+      section.close();
+      window.navigate("document-draft");
+    };
+    close.addEventListener("click", closeModal);
+    section.addEventListener("cancel", event => { event.preventDefault(); closeModal(); });
+    const modalActions = element("div", "", "screen-proposal-actions");
+    modalActions.append(close);
 
     if (!proposal || !proposalMatchesInputs(proposal, identities)) {
       const request = button(proposal ? "변경된 입력으로 다시 제안 받기" : "AI 화면 목록 제안 받기", "button primary-btn");
       request.disabled = !identities.every(Boolean);
       request.addEventListener("click", () => requestProposal(identities, proposalStatus, request));
-      section.append(request, proposalStatus);
+      modalActions.append(request);
+      section.append(modalActions, proposalStatus);
       content.append(section);
       return;
     }
@@ -764,5 +858,5 @@
     }
   }
 
-  window.LingoScreenSpec = { render, renderReview, renderDocumentNavigation };
+  window.LingoScreenSpec = { render, renderReview, renderDocumentNavigation, requestGenerationEntry, startScreenSpecGeneration };
 })();

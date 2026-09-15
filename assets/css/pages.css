@@ -2042,6 +2042,98 @@ body[data-route="onboarding-role"] #main {
   color: #5B5FC7;
 }
 
+.prd-milestone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.prd-milestone-step {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.prd-milestone-step[data-state="active"] {
+  background: rgba(70, 85, 112, 0.08);
+  color: var(--color-primary);
+}
+
+.prd-milestone-step[data-state="complete"] {
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.prd-milestone-step[data-state="complete"]:hover {
+  background: rgba(70, 85, 112, 0.06);
+  color: var(--color-primary);
+}
+
+.prd-milestone-step[data-state="pending"] {
+  color: var(--color-text-muted);
+  opacity: 0.65;
+}
+
+.prd-milestone-arrow { color: var(--color-text-muted); }
+
+.prd-intake-content {
+  max-width: 680px;
+  margin: 20px auto 0;
+  padding: 8px 0 16px;
+}
+
+.prd-intake-content > h3 {
+  margin: 0 0 8px;
+  color: var(--color-primary);
+  font-size: 20px;
+}
+
+.prd-intake-content > .help { margin: 0 0 22px; }
+.prd-interview-form { display: grid; gap: 16px; }
+.prd-interview-form .textarea { min-height: 64px; resize: vertical; }
+.prd-interview-submit { margin-top: 4px; }
+.prd-field-validation { min-height: 16px; color: var(--color-danger); font-size: 12px; }
+.prd-interview-form .textarea[aria-invalid="true"] { border-color: var(--color-danger); }
+.prd-intake-validation-summary { margin: -4px 0 0; color: var(--color-text-secondary); font-size: 12px; }
+
+.prd-generation-wait {
+  max-width: 680px;
+  margin: 36px auto 0;
+  padding: 32px 0;
+  text-align: center;
+}
+
+.prd-generation-wait h3 {
+  margin: 0 0 8px;
+  color: var(--color-primary);
+  font-size: 18px;
+}
+
+.prd-generation-wait p {
+  margin: 0 0 20px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.prd-generation-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.prd-loading-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: prd-loading-spin 0.8s linear infinite;
+}
+
+@keyframes prd-loading-spin { to { transform: rotate(360deg); } }
+
 @media (max-width: 1024px) {
   .rinco-home-container {
     flex-direction: column;

@@ -1,5 +1,5 @@
 const { FEATURE_KEYS, DOCUMENT_TYPES, REVIEW_ROLES } = require("./feature-registry");
-const { buildRincoPrompt } = require("./prompts/rinco-base");
+const { buildRincoPrompt, RINCO_BASE_SYSTEM_PROMPT } = require("./prompts/rinco-base");
 const projectChat = require("./prompts/project-chat");
 const documentCreate = require("./prompts/document-create");
 const roleReview = require("./prompts/role-review");
@@ -23,6 +23,23 @@ function invalidRequest(message) {
   error.statusCode = 400;
   error.code = "invalid_ai_feature_request";
   return error;
+}
+
+function promptPartChars(value) {
+  if (!value) return 0;
+  return (typeof value === "string" ? value.trim() : JSON.stringify(value, null, 2)).length;
+}
+
+function buildContextMetrics(projectContext) {
+  const sources = Array.isArray(projectContext.sources) ? projectContext.sources : [];
+  return {
+    sourceCount: sources.length,
+    sourceTextChars: sources.reduce((total, source) => total + String(source?.excerpt || source?.extracted_text || "").length, 0),
+    taskCount: Array.isArray(projectContext.tasks) ? projectContext.tasks.length : 0,
+    reviewCount: Array.isArray(projectContext.reviews) ? projectContext.reviews.length : 0,
+    handoffCount: projectContext.handoff ? 1 : 0,
+    recentConversationCount: Array.isArray(projectContext.recentConversation) ? projectContext.recentConversation.length : 0
+  };
 }
 
 function resolveFeature({ featureKey, documentType = "", role = "" }) {
@@ -85,7 +102,17 @@ function buildFeatureRequest({
     documentType: resolved.document?.documentType || null,
     role: role || null,
     prompt,
-    outputSchema: resolved.outputSchema
+    outputSchema: resolved.outputSchema,
+    diagnostics: {
+      basePromptChars: RINCO_BASE_SYSTEM_PROMPT.length,
+      featurePromptChars: promptPartChars(resolved.feature.prompt),
+      documentPromptChars: promptPartChars(resolved.document?.prompt || ""),
+      outputSchemaChars: promptPartChars(resolved.outputSchema.schema),
+      projectContextChars: promptPartChars(combinedContext),
+      userInputChars: String(userInput).trim().length,
+      finalPromptChars: prompt.length,
+      context: buildContextMetrics(projectContext)
+    }
   };
 }
 

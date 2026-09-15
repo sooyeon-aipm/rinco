@@ -581,7 +581,15 @@ body[data-route="onboarding-role"] .content {
 }
 
 .app-shell.sidebar-collapsed .sidebar-footer {
-  flex-direction: column;
+  display: none;
+}
+
+.app-shell.sidebar-collapsed .sidebar.sidebar-chat-mode {
+  overflow: hidden;
+}
+
+.app-shell.sidebar-collapsed .sidebar-chat-panel {
+  display: none !important;
 }
 
 /* Sidebar Chat Mode: 폭은 공통 Sidebar Column을 유지한다. */
@@ -803,7 +811,7 @@ body[data-route="onboarding-role"] .content {
 
 .chat-action-chips-btns {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
 }
 

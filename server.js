@@ -46,7 +46,7 @@ function applyApiCors(req, res) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Rinco-Diagnostic-Request-Id");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
 }
 
@@ -160,6 +160,7 @@ const server = http.createServer(async (req, res) => {
           body,
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
+          diagnosticRequestId: req.headers["x-rinco-diagnostic-request-id"],
           config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY }
         });
         return json(res, 200, result);
