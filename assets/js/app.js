@@ -4366,7 +4366,8 @@ ${currentPathStr}
       return;
     }
     if (!isFeatureTarget && !hasPrdContent(target)) {
-      startPrdInterview();
+      if (typeof window.LingoStartPrdInterview === "function") window.LingoStartPrdInterview();
+      else navigate("document-draft");
       return;
     }
     save((draft) => {
