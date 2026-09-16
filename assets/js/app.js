@@ -1256,7 +1256,7 @@
           projectId: s.project.id || "",
           documentType,
           projectContext: buildLocalProjectContext(s),
-          userInput: `${docType}를 작성해 주세요.\n요청: ${userPromptText || s.project.goal || "프로젝트 기본 정보로 작성"}${currentAiAnswer ? `\n이전 AI 답변: ${currentAiAnswer}` : ""}`,
+          userInput: `${docType}를 작성해 주세요.\n요청: ${userPromptText || s.project.goal || "프로젝트 기본 정보로 작성"}`,
           diagnosticRequestId: prdDiagnosticRequestId
         });
         if (prdDiagnosticRequestId) {
@@ -4486,7 +4486,7 @@ ${currentPathStr}
 
   function initReview() {
     renderDocument();
-    renderReviews("개발자");
+    renderReviews("기획자");
     $("[data-create-feature-spec]")?.addEventListener("click", () => {
       window.LingoOpenFeatureSpecWorkspace?.();
     });
@@ -4518,6 +4518,21 @@ ${currentPathStr}
         projectId: s.project.id || "",
         role: roleKeys[role] || "developer",
         projectContext: buildLocalProjectContext(s),
+        featureContext: {
+          document: {
+            title: s.document.title,
+            type: s.document.docType || "PRD",
+            version: s.document.version || "v1.0",
+            overview: String(s.document.sections?.overview || "").slice(0, 500),
+            flow: String(s.document.sections?.flow || "").slice(0, 500),
+            requirements: (s.document.sections?.requirements || []).slice(0, 8).map((item) => ({
+              id: item.id || "",
+              title: String(item.title || "").slice(0, 120),
+              body: String(item.body || "").slice(0, 300),
+              confirmed: Boolean(item.confirmed)
+            }))
+          }
+        },
         userInput: `현재 문서 '${s.document.title}'를 ${role} 관점으로 검토해 주세요.`
       });
       save((draft) => {

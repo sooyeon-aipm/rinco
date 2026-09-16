@@ -42,8 +42,16 @@ function validateValue(value, schema, path, errors) {
 
 function extractJson(rawText) {
   const text = String(rawText || "").trim();
-  const fenced = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return JSON.parse(fenced ? fenced[1] : text);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+    if (fenced) return JSON.parse(fenced[1]);
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(text.slice(start, end + 1));
+    throw error;
+  }
 }
 
 function parseStructuredOutput(rawText, outputSchema) {

@@ -19,6 +19,7 @@
     "화면 목록을 다듬고 있어요..."
   ];
   const proposalLoadingTimers = new WeakMap();
+  const screenReviewRequests = new Set();
 
   const MIN_CANVAS_ZOOM = 20;
   const MAX_CANVAS_ZOOM = 200;
@@ -37,6 +38,23 @@
     if (doc.renderedHtml?.trim()) return doc.renderedHtml;
     if (doc.markdownContent?.trim()) return doc.markdownContent;
     return JSON.stringify(doc.sections || {});
+  }
+
+  function proposalDocumentContent(doc) {
+    const sections = doc?.sections || {};
+    const requirements = Array.isArray(sections.requirements) ? sections.requirements.slice(0, 8) : [];
+    if (requirements.length) {
+      return JSON.stringify({
+        overview: String(sections.overview || "").slice(0, 600),
+        flow: String(sections.flow || "").slice(0, 600),
+        requirements: requirements.map((item) => ({
+          id: item.id || "",
+          title: String(item.title || "").slice(0, 120),
+          body: String(item.body || "").slice(0, 400)
+        }))
+      });
+    }
+    return documentContent(doc).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 2500);
   }
 
   async function identity(state, type) {
@@ -125,7 +143,7 @@
         .filter(id => /^(REQ|FEAT)-\d+$/i.test(id));
       return {
         ref: sourceRef(type, doc), type, documentId: doc.id || null,
-        version: doc.version || null, title: doc.title, traceRefs, content: documentContent(doc)
+        version: doc.version || null, title: doc.title, traceRefs, content: proposalDocumentContent(doc)
       };
     });
   }
@@ -323,7 +341,10 @@
           ? `mode=generate. 확정된 모바일 화면 '${selected.name}'에 다음 요청을 반영해 전체 화면설계서 결과를 다시 생성해 주세요: ${followUp}`
           : `mode=generate. 확정된 모바일 화면 '${selected.name}' 한 개를 390px 흑백 와이어프레임으로 생성해 주세요.`
       });
-      if (!validGeneratedScreen(result?.data, selected.id)) {
+      const generatedData = result?.data && typeof result.data === "object"
+        ? { ...result.data, reviews: [] }
+        : result?.data;
+      if (!validGeneratedScreen(generatedData, selected.id)) {
         throw new Error("AI 생성 결과가 선택한 화면 계약과 일치하지 않습니다.");
       }
       const latest = window.LingoStore.get();
@@ -334,7 +355,7 @@
       }
       latest.screenSpec.generatedScreens = latest.screenSpec.generatedScreens || {};
       // Preserve the complete structured result without reducing it to a generic document.
-      latest.screenSpec.generatedScreens[selected.id] = structuredClone(result.data);
+      latest.screenSpec.generatedScreens[selected.id] = structuredClone(generatedData);
       latest.screenSpec.selectedScreenId = selected.id;
       window.LingoStore.set(latest);
       let saveError = null;
@@ -688,7 +709,7 @@
       specList.append(card);
     });
     if (!generated) specList.append(element("p", "화면 생성 후 요소 명세가 표시됩니다.", "help"));
-    const openReview = button(`관점별 검토 ${generated?.reviews?.length || 0}개 보기 →`);
+    const openReview = button(generated?.reviews?.length ? `관점별 검토 ${generated.reviews.length}개 보기 →` : "관점별 검토 시작하기 →");
     openReview.disabled = !generated;
     openReview.addEventListener("click", () => window.navigate("screen-spec-review"));
     const handoff = button("업무전달 준비 →");
@@ -699,6 +720,64 @@
     right.append(openReview, handoff);
     workspace.append(documentPanel, right);
     content.append(workspace);
+  }
+
+  async function requestScreenReview(role, selected, generated, statusNode, requestButton) {
+    if (!selected || !generated) return;
+    const requestKey = `${selected.id}:${generated.screenInfo?.version || "v1.0"}:${role}`;
+    if (screenReviewRequests.has(requestKey)) return;
+    screenReviewRequests.add(requestKey);
+    requestButton.disabled = true;
+    statusNode.textContent = "선택한 관점으로 검토 중입니다...";
+    try {
+      const state = window.LingoStore.get();
+      const result = await window.LingoAPI.callFeature({
+        featureKey: "role_review",
+        role,
+        projectId: state.project?.id || "",
+        projectContext: {
+          project: { name: state.project?.name || "", goal: state.project?.goal || "" },
+          user: { project_role: state.user?.role || "", responsibility: state.user?.responsibility || "" }
+        },
+        featureContext: {
+          document: {
+            title: `${selected.name} 화면설계서`,
+            type: "화면설계서",
+            version: generated.screenInfo?.version || "v1.0",
+            overview: selected.purpose || "",
+            requirements: generated.descriptions.map((item) => ({
+              id: item.elementId,
+              title: item.title,
+              body: item.description,
+              sourceRefs: item.sourceRefs
+            }))
+          }
+        },
+        userInput: `${selected.name} 화면을 ${role} 관점으로 검토해 주세요.`
+      });
+      const feedbacks = result?.data?.feedbacks || [];
+      const validElementIds = new Set(generated.descriptions.map((item) => item.elementId));
+      const reviews = feedbacks.map((item) => ({
+        elementId: validElementIds.has(item.impact_scope) ? item.impact_scope : selected.id,
+        fieldId: null,
+        role,
+        type: item.feedback_type || "확인 필요",
+        message: item.confirmation_point || "검토 항목",
+        reason: item.reason || "",
+        suggestion: item.improvement_suggestion ? { v: item.improvement_suggestion, basis: "proposal", sourceRefs: [] } : null
+      }));
+      const latest = window.LingoStore.get();
+      const target = latest.screenSpec?.generatedScreens?.[selected.id];
+      if (!target) throw new Error("검토 대상 화면이 변경되었습니다.");
+      target.reviews = [...(target.reviews || []).filter((item) => item.role !== role), ...reviews];
+      window.LingoStore.set(latest);
+      await window.LingoSupabase?.saveScreenSpec?.(latest);
+      renderReview();
+    } catch (error) {
+      screenReviewRequests.delete(requestKey);
+      requestButton.disabled = false;
+      statusNode.textContent = error?.message || "검토에 실패했습니다. 다시 시도해 주세요.";
+    }
   }
 
   function renderReview() {
@@ -733,6 +812,11 @@
         if (review.suggestion?.v) card.append(element("p", `제안: ${review.suggestion.v}`, "help"));
         section.append(card);
       });
+      const reviewStatus = element("p", "", "help");
+      const requestReview = button(reviews.length ? `${label} 관점 검토 완료` : `${label} 관점 검토 시작`, "button ghost-btn");
+      requestReview.disabled = !generated || reviews.length > 0;
+      requestReview.addEventListener("click", () => requestScreenReview(key, selected, generated, reviewStatus, requestReview));
+      section.append(requestReview, reviewStatus);
       documentPanel.append(section);
     });
     const summary = element("aside", "", "ai-panel glass-panel");

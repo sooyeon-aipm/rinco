@@ -1,23 +1,10 @@
-const nullableString = { type: ["string", "null"] };
-
-const reviewSuggestionSchema = {
-  type: ["object", "null"],
-  additionalProperties: false,
-  required: ["v", "basis", "sourceRefs"],
-  properties: {
-    v: { type: "string" },
-    basis: { type: "string", enum: ["source", "proposal", "undecided"] },
-    sourceRefs: { type: "array", maxItems: 3, items: { type: "string" } }
-  }
-};
-
 const OUTPUT_SCHEMA = Object.freeze({
   name: "screen_spec",
-  description: "한 화면의 390px 흑백 모바일 와이어프레임, 연결된 요소 설명, 검토 결과.",
+  description: "검토를 제외한 단일 모바일 화면설계 출력 형식.",
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["screenInfo", "screen", "descriptions", "reviews"],
+    required: ["screenInfo", "screen", "descriptions"],
     properties: {
       screenInfo: {
         type: "object",
@@ -42,7 +29,7 @@ const OUTPUT_SCHEMA = Object.freeze({
       },
       descriptions: {
         type: "array",
-        maxItems: 12,
+        maxItems: 8,
         items: {
           type: "object",
           additionalProperties: false,
@@ -51,27 +38,9 @@ const OUTPUT_SCHEMA = Object.freeze({
             label: { type: "string" },
             elementId: { type: "string" },
             title: { type: "string" },
-            description: { type: "string", maxLength: 600 },
+            description: { type: "string", maxLength: 300 },
             basis: { type: "string", enum: ["source", "proposal", "undecided"] },
             sourceRefs: { type: "array", maxItems: 3, items: { type: "string" } }
-          }
-        }
-      },
-      reviews: {
-        type: "array",
-        maxItems: 12,
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["elementId", "fieldId", "role", "type", "message", "reason", "suggestion"],
-          properties: {
-            elementId: { type: "string" },
-            fieldId: nullableString,
-            role: { type: "string", enum: ["pm", "designer", "developer", "qa"] },
-            type: { type: "string" },
-            message: { type: "string" },
-            reason: { type: "string" },
-            suggestion: reviewSuggestionSchema
           }
         }
       }

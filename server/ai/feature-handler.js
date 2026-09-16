@@ -81,6 +81,54 @@ async function resolveProjectContext({ body, user, authorization, config }) {
   return body.projectContext && typeof body.projectContext === "object" ? body.projectContext : {};
 }
 
+function compactSource(source) {
+  const text = String(source?.excerpt || source?.extracted_text || "").trim();
+  return {
+    id: source?.id || "",
+    name: source?.name || source?.file_name || "",
+    type: source?.type || source?.file_type || "",
+    excerpt: text.slice(0, 800)
+  };
+}
+
+function compactDocument(document) {
+  if (!document) return null;
+  return {
+    id: document.id || "",
+    title: document.title || "",
+    type: document.type || document.docType || "",
+    version: document.version || "",
+    overview: String(document.overview || "").slice(0, 400),
+    userFlow: String(document.userFlow || document.flow || "").slice(0, 400),
+    requirements: (document.requirements || []).slice(0, 6).map((item) => ({
+      code: item.code || item.id || "",
+      title: String(item.title || "").slice(0, 120),
+      body: String(item.body || item.description || "").slice(0, 250),
+      confirmed: Boolean(item.confirmed)
+    }))
+  };
+}
+
+function selectGenerationContext(projectContext, body) {
+  const base = {
+    project: projectContext.project || null,
+    user: projectContext.user || null
+  };
+  if (body.documentType === "prd") {
+    return { ...base, sources: (projectContext.sources || []).slice(0, 2).map(compactSource) };
+  }
+  if (body.documentType === "feature_spec") {
+    return { ...base, latestDocument: compactDocument(projectContext.latestDocument) };
+  }
+  if (body.documentType === "screen_spec" || body.featureKey === "screen_spec_proposal") {
+    return base;
+  }
+  if (body.featureKey === "role_review") {
+    return base;
+  }
+  return projectContext;
+}
+
 async function runFeature({ body, user, authorization, config, diagnosticRequestId = "" }) {
   const userInput = String(body.userInput || "").trim();
   if (userInput.length < 2 || userInput.length > 12000) {
@@ -89,7 +137,8 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     throw error;
   }
 
-  const projectContext = await resolveProjectContext({ body, user, authorization, config });
+  const resolvedProjectContext = await resolveProjectContext({ body, user, authorization, config });
+  const projectContext = selectGenerationContext(resolvedProjectContext, body);
   const request = buildFeatureRequest({
     featureKey: String(body.featureKey || ""),
     documentType: String(body.documentType || ""),

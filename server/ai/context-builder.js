@@ -23,7 +23,7 @@ async function buildProjectContext({ supabase, projectId, userId, conversationId
 
   const [memberRows, documentRows, featureSpecRows, taskRows, handoffRows, sourceRows, messages] = await Promise.all([
     supabase.select(`/rest/v1/project_members?select=access_level,project_role,responsibility&project_id=eq.${encodeURIComponent(projectId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
-    supabase.select(`/rest/v1/documents?select=id,title,document_type,version,status,overview,user_flow,done_criteria&project_id=eq.${encodeURIComponent(projectId)}&order=updated_at.desc&limit=1`),
+    supabase.select(`/rest/v1/documents?select=id,title,document_type,version,status,overview,user_flow,done_criteria&project_id=eq.${encodeURIComponent(projectId)}&document_type=eq.PRD&order=updated_at.desc&limit=1`),
     supabase.select(`/rest/v1/documents?select=id,title,document_type,version,status,overview,user_flow,done_criteria&project_id=eq.${encodeURIComponent(projectId)}&document_type=eq.${encodeURIComponent("기능정의서")}&order=updated_at.desc&limit=1`),
     supabase.select(`/rest/v1/tasks?select=*&project_id=eq.${encodeURIComponent(projectId)}&order=updated_at.desc&limit=${MAX_CONTEXT_ITEMS}`),
     supabase.select(`/rest/v1/handoffs?select=id,recipient_text,message,status,additional_work_count,estimated_effort,schedule_impact,updated_at&project_id=eq.${encodeURIComponent(projectId)}&order=updated_at.desc&limit=1`),

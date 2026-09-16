@@ -16,6 +16,7 @@ FEATURE: SCREEN SPECIFICATION SCREEN LIST PROPOSAL
 - path는 문서에서 확인할 수 있을 때만 작성하고, 확인할 수 없으면 빈 문자열로 둔다.
 - traceId는 제안 순서에 따라 SCR-001부터 중복 없이 부여한다.
 - sourceRefs에는 featureContext.documents에 제공된 ref 또는 traceRefs만 사용한다. 없는 참조를 만들지 않는다.
+- 핵심 사용자 흐름에 필요한 화면만 3~8개 제안한다.
 - 화면의 포함 여부, 순서, 앱 관리 ID는 결정하거나 출력하지 않는다. 이는 사용자가 보정하고 앱이 관리한다.
 - 설명이나 Markdown 없이 OUTPUT SCHEMA를 만족하는 JSON 객체만 반환한다.
 

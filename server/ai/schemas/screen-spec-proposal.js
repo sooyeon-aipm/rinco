@@ -8,7 +8,7 @@ const OUTPUT_SCHEMA = Object.freeze({
     properties: {
       screens: {
         type: "array",
-        maxItems: 20,
+        maxItems: 10,
         items: {
           type: "object",
           additionalProperties: false,
