@@ -1,0 +1,150 @@
+(() => {
+  "use strict";
+  const $ = selector => document.querySelector(selector);
+  const state = () => window.LingoStore.get();
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const ISSUES = ["요구사항 변경", "의사결정 근거 부족", "담당자 확인 지연", "디자인/개발 해석 차이", "전달 보완 필요", "예상보다 공수 큼", "추가 논의 필요"];
+  const ORIGINS = { manual: "직접 추가", ai_recommendation: "AI 추천", prd_derivation: "문서 기반", review_action: "관점별 검토" };
+  let rows = [], projectId = "", loading = false, error = "", requestVersion = 0;
+  let reviewPanel = null;
+
+  async function refresh() {
+    const id = state().project?.id || "";
+    const version = ++requestVersion;
+    projectId = id;
+    rows = [];
+    loading = true;
+    error = "";
+    render();
+    try {
+      const loaded = await window.LingoSupabase.listTasks(id);
+      if (version !== requestVersion || id !== state().project?.id) return;
+      rows = loaded;
+      const latest = state();
+      latest.tasks = loaded;
+      window.LingoStore.set(latest);
+      window.renderProjectHome?.();
+    } catch (cause) {
+      if (version !== requestVersion) return;
+      error = cause.message || "업무를 불러오지 못했습니다.";
+    } finally {
+      if (version === requestVersion) { loading = false; render(); }
+    }
+  }
+
+  function action(task) {
+    return `<button type="button" class="button ghost-btn" data-task-review="${esc(task.id)}">${task.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>`;
+  }
+
+  function render() {
+    const list = $("#taskList"), board = $("#taskBoard");
+    if (!list || !board) return;
+    const current = projectId === state().project?.id ? rows : [];
+    $("#summaryTotal").textContent = String(current.length);
+    $("#summaryPending").textContent = String(current.filter(t => t.status !== "완료").length);
+    $("#summaryDone").textContent = String(current.filter(t => t.status === "완료").length);
+    const status = $("#taskDatabaseStatus");
+    if (status) status.textContent = loading ? "업무를 불러오고 있어요..." : error || `${current.length}개의 저장된 업무`;
+    const filter = $("#taskFilter")?.value || "전체";
+    const scope = $("#taskScope")?.value || "전체";
+    const userId = window.LingoSupabase?.getUser?.()?.id;
+    let tasks = current.filter(t => (filter === "전체" || t.status === filter) &&
+      (scope !== "내 업무" || t.assignee?.id === userId) && (scope !== "진행 중" || t.status === "진행 중"));
+    if ($("#taskSort")?.value === "상태") tasks = [...tasks].sort((a, b) => a.status.localeCompare(b.status, "ko"));
+    else tasks = [...tasks].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+    const view = document.querySelector('#view-tasks button[data-view][aria-pressed="true"]')?.dataset.view || "list";
+    list.classList.toggle("hidden", view !== "list");
+    board.classList.toggle("hidden", view !== "board");
+    list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>출처</th><th>담당자 / 직군</th><th>상태</th><th>최근 업데이트</th><th>Action</th></tr></thead><tbody>${tasks.map(t => `<tr>
+      <td>${esc(t.title)}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
+      <td>${esc([t.assignee?.name, t.assignee?.role].filter(Boolean).join(" · ") || "미지정")}</td>
+      <td><span class="status-pill">${esc(t.status)}</span></td><td>${esc(t.updated)}</td><td>${action(t)}</td>
+    </tr>`).join("") || '<tr><td colspan="6">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
+    board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card"><h4>${esc(t.title)}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
+    [list, board].forEach(container => container.querySelectorAll("[data-task-review]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.taskReview))));
+  }
+
+  function showRecommendation(rec) {
+    if (!rec) return;
+    const modal = document.createElement("dialog");
+    modal.className = "modal task-detail-modal";
+    modal.setAttribute("aria-labelledby", "taskDetailTitle");
+    modal.innerHTML = `<header class="modal-header"><h2 id="taskDetailTitle">${esc(rec.title)}</h2><button type="button" class="button ghost-btn" data-close aria-label="상세 닫기">닫기</button></header>
+      <div class="modal-body"><p>${esc(rec.role)} · ${esc({ high: "높음", medium: "보통", low: "낮음" }[rec.priority] || "보통")}</p>
+      <h3>해야 할 일</h3><p>${esc(rec.description)}</p><h3>왜 지금 해야 하는지</h3><p>${esc(rec.reason)}</p>
+      <h3>근거 · Source</h3><ul>${rec.sources.map(s => `<li><strong>${esc(s.label)}</strong> · ${esc(s.type)} #${esc(s.id)}<p>${esc(s.evidence)}</p></li>`).join("")}</ul></div>`;
+    document.body.append(modal);
+    modal.querySelector("[data-close]").onclick = () => modal.close();
+    modal.addEventListener("close", () => modal.remove(), { once: true });
+    modal.showModal();
+  }
+
+  function openReview(id) {
+    const task = rows.find(t => t.id === id) || (state().tasks || []).find(t => t.id === id);
+    if (!task || task.projectId !== state().project?.id) return;
+    const panel = $("#chatMessagesList");
+    if (!panel) return;
+    reviewPanel?.remove();
+    const project = state().project.id;
+    const done = task.status === "완료";
+    const review = task.completionReview;
+    const card = document.createElement("section");
+    reviewPanel = card;
+    card.className = "task-completion-review glass-panel";
+    card.innerHTML = `<header><h3 tabindex="-1">업무 완료 리뷰</h3><button type="button" class="button ghost-btn" data-close>닫기</button></header>
+      <strong>${esc(task.title)}</strong>
+      ${done ? `<p class="help">${review ? "저장된 완료 리뷰입니다." : "저장된 완료 리뷰가 없습니다."}</p>
+        <ul>${(review?.issues || []).map(issue => `<li>${esc(issue)}</li>`).join("")}</ul><p class="task-review-memo">${esc(review?.memo || "")}</p>
+        <small>${esc(review?.completed_at ? new Date(review.completed_at).toLocaleString("ko-KR") : "")}</small>` : `<form>
+        <fieldset><legend>업무 중 있었던 이슈를 선택해주세요. (선택)</legend>${ISSUES.map((issue, index) => `<label><input type="checkbox" name="issue" value="${index}"> <span>${issue}</span></label>`).join("")}</fieldset>
+        <label>메모 (선택)<textarea class="textarea" name="memo" rows="4"></textarea></label>
+        <p role="status" class="help" data-review-status></p><button type="submit" class="button primary-btn">리뷰 저장하고 완료</button></form>`}`;
+    card.querySelector("[data-close]").onclick = () => { card.remove(); reviewPanel = null; };
+    panel.prepend(card);
+    $("#appFrame")?.classList.remove("sidebar-collapsed");
+    $("#appSidebar")?.classList.remove("collapsed");
+    card.scrollIntoView({ block: "nearest" });
+    card.querySelector("h3").focus();
+    const form = card.querySelector("form");
+    if (!form) return;
+    let saving = false;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (saving) return;
+      const message = card.querySelector("[data-review-status]");
+      if (state().project?.id !== project) { message.textContent = "프로젝트가 변경되었습니다. 현재 업무 목록에서 다시 열어주세요."; return; }
+      saving = true;
+      const controls = [...card.querySelectorAll("button,input,textarea")];
+      controls.forEach(control => { control.disabled = true; });
+      message.textContent = "완료 리뷰를 저장하고 있어요...";
+      try {
+        const updated = await window.LingoSupabase.completeTask(task.dbId || task.id, project, {
+          issues: [...form.querySelectorAll('input[name="issue"]:checked')].map(input => ISSUES[Number(input.value)]),
+          memo: form.elements.memo.value
+        });
+        // Invalidate older list requests so stale responses cannot undo the saved status.
+        ++requestVersion;
+        loading = false;
+        if (state().project?.id === project) {
+          rows = rows.map(row => row.id === updated.id ? updated : row);
+          const latest = state();
+          latest.tasks = (latest.tasks || []).map(row => (row.dbId || row.id) === updated.id ? updated : row);
+          window.LingoStore.set(latest);
+          window.renderProjectHome?.();
+          render();
+        }
+        form.innerHTML = '<p role="status">완료 리뷰가 저장되고 업무가 완료되었습니다.</p>';
+        card.querySelector("[data-close]").disabled = false;
+      } catch (cause) {
+        message.textContent = /completion_review/.test(cause.message || "")
+          ? "완료 리뷰 DB 준비가 필요합니다. 입력은 유지되었으며 업무는 완료되지 않았습니다."
+          : "저장하지 못했습니다. 입력은 유지되었으며 업무는 완료되지 않았습니다. 다시 시도해주세요.";
+        controls.forEach(control => { control.disabled = false; });
+      } finally { saving = false; }
+    });
+  }
+
+  window.addEventListener("rinco:tasks-changed", refresh);
+  window.addEventListener("hashchange", () => { reviewPanel?.remove(); reviewPanel = null; });
+  window.LingoTaskDashboard = { refresh, render, openReview, showRecommendation };
+})();

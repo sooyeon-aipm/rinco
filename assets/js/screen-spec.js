@@ -69,6 +69,21 @@
     return node;
   }
 
+  // Display-only: keep stored prose and screen references unchanged.
+  function descriptionText(value, screens) {
+    const names = new Map(screens.map(screen => [String(screen.id).toLowerCase(), screen.name]));
+    const uuid = /\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi;
+    return String(value || "").replace(uuid, (match, offset, text) => {
+      const id = match.replace(/[()]/g, "").toLowerCase();
+      const name = names.get(id);
+      if (!name) return match;
+      // AI prose commonly already includes the name immediately before (id).
+      if (match.startsWith("(") && match.endsWith(")") &&
+          text.slice(0, offset).trimEnd().endsWith(name)) return "";
+      return name;
+    });
+  }
+
   function button(text, className = "button ghost-btn") {
     const node = element("button", text, className);
     node.type = "button";
@@ -634,18 +649,19 @@
     right.append(inspectorHeading);
     const specList = element("div", "", "ss-spec-list");
     (generated?.descriptions || []).forEach(item => {
+      const displayTitle = descriptionText(item.title, proposal.screens);
       const card = element("section", "", "ss-spec-card");
       card.dataset.specId = item.elementId;
       card.dataset.specLabel = item.label;
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `${item.label} ${item.title} 화면 요소 확인`);
+      card.setAttribute("aria-label", `${item.label} ${displayTitle} 화면 요소 확인`);
       const title = element("strong");
-      title.append(element("span", item.label, "ss-description-label"), document.createTextNode(item.title));
+      title.append(element("span", item.label, "ss-description-label"), document.createTextNode(displayTitle));
       card.append(
         title,
-        element("p", item.description, "help"),
-        element("p", `${item.basis} · ${item.sourceRefs.join(", ") || "근거 ID 없음"}`, "help ss-description-source")
+        element("p", descriptionText(item.description, proposal.screens), "help"),
+        element("p", `${item.basis} · ${item.sourceRefs.map(ref => descriptionText(ref, proposal.screens)).join(", ") || "근거 ID 없음"}`, "help ss-description-source")
       );
       card.addEventListener("click", () => selectSpec(item.elementId, "description"));
       card.addEventListener("mouseenter", () => hoverSpec(item.elementId, true));

@@ -265,7 +265,7 @@
     if (route === "home") renderProjectPicker();
     if (route === "onboarding-project") renderProjectSetupFields();
     if (route === "onboarding-role") renderRoleSetupFields();
-    if (route === "dashboard") renderProjectHome();
+    if (route === "dashboard") { renderProjectHome(); window.LingoTaskDashboard?.refresh(); }
     if (route === "document-draft") renderDocument();
     if (route === "screen-spec") window.LingoScreenSpec.render();
     if (route === "screen-spec-review") window.LingoScreenSpec.renderReview();
@@ -277,6 +277,7 @@
     }
     if (route === "tasks") {
       renderTasks();
+      window.LingoTaskDashboard?.refresh();
       requestNextActions();
     }
     if (route === "handoff") renderHandoff();
@@ -341,8 +342,8 @@
 
     // Store tasks normalized
     if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
-      s.tasks.forEach((t, idx) => {
-        const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.assignee || "김");
+      s.tasks.filter(t => t.dbId && t.projectId === s.project?.id).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).forEach((t, idx) => {
+        const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.owner || "미지정");
         const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "현재 프로젝트");
         const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
 
@@ -353,7 +354,7 @@
           sourceColor: sourceColor,
           assignee: initial,
           status: t.status || (t.isCompleted ? "완료" : "진행 중"),
-          dueDate: t.dueDate || "9월 15일",
+          dueDate: t.dueDate || "—",
           checked: !!t.isCompleted || t.status === "완료"
         });
       });
@@ -374,7 +375,7 @@
         </tr>
       `;
     } else {
-      tbody.innerHTML = filtered.map(t => {
+      tbody.innerHTML = filtered.slice(0, 5).map(t => {
         const statusClass = t.status === "진행 중" ? "doing" : (t.status === "검토 필요" ? "review" : "done");
         const avatarClass = t.assignee === "김" ? "avatar-kim" : (t.assignee === "이" ? "avatar-lee" : "avatar-park");
 
@@ -547,16 +548,7 @@
   }
 
   window.toggleHomeTaskCheck = function(id) {
-    save((draft) => {
-      if (!draft.tasks) return;
-      const target = draft.tasks.find((t) => t.id === id);
-      if (target) {
-        target.isCompleted = !target.isCompleted;
-        target.status = target.isCompleted ? "완료" : "진행 중";
-      }
-    });
-
-    renderProjectHome();
+    window.LingoTaskDashboard?.openReview(id);
   };
 
 
@@ -895,7 +887,7 @@
           confirmed: Boolean(item.confirmed)
         }))
       } : null,
-      tasks: (s.tasks || []).slice(0, 8).map((item) => ({ id: item.dbId || item.id || "", title: item.title || item.name, status: item.status, background: item.background || "" })),
+      tasks: (s.tasks || []).slice(0, 8).map((item) => ({ id: item.dbId || item.id || "", title: item.title || item.name, status: item.status, background: item.background || "", completionReview: item.completionReview || null })),
       reviews: (s.reviews || []).slice(0, 8).map((item) => ({ id: item.dbId || item.id || "", role: item.role, target: item.target, title: item.title, reason: item.reason, impact: item.impact, suggestion: item.suggestion, status: item.applied ? "applied" : "open" })),
       handoff: s.handoff?.status ? { id: s.handoff.id || "", recipient: s.handoff.recipient || "", message: s.handoff.message || "", status: s.handoff.status } : null,
       sources: (s.project.sources || []).slice(0, 3).map((item) => ({ id: item.id || item.dbId || item.name || "", name: item.name, type: item.type || "", excerpt: item.extracted_text || "" })),
@@ -4786,7 +4778,7 @@ ${currentPathStr}
   }
 
   function recommendationBackground(item) {
-    const sourceText = item.sources.map((source) => `${source.label}: ${source.evidence}`).join(" / ");
+    const sourceText = item.sources.map((source) => `${source.label} (${source.type} #${source.id}): ${source.evidence}`).join(" / ");
     return [`[추천 직군: ${item.role}]`, item.description, `추천 이유: ${item.reason}`, `근거: ${sourceText}`].join(" · ");
   }
 
@@ -4832,18 +4824,18 @@ ${currentPathStr}
         .filter((item) => !isTaskRegistered(item.title, existingTasks))
         .slice(0, 3)
         .map((item) => ({
-          role: conciseText(item.role, 24),
+          role: String(item.role || ""),
           priority: ["high", "medium", "low"].includes(item.priority) ? item.priority : "medium",
-          title: conciseText(item.title, 80),
-          description: conciseText(item.description, 180),
-          reason: conciseText(item.reason, 180),
+          title: String(item.title || ""),
+          description: String(item.description || ""),
+          reason: String(item.reason || ""),
           sources: item.sources.filter((source) =>
             [source?.type, source?.id, source?.label, source?.evidence].every((value) => String(value || "").trim())
-          ).slice(0, 3).map((source) => ({
-            type: conciseText(source.type, 24),
-            id: conciseText(source.id, 80),
-            label: conciseText(source.label, 80),
-            evidence: conciseText(source.evidence, 160)
+          ).map((source) => ({
+            type: String(source.type || ""),
+            id: String(source.id || ""),
+            label: String(source.label || ""),
+            evidence: String(source.evidence || "")
           }))
         }));
       nextActionEmptyReason = aiTaskRecommendations.length
@@ -4862,8 +4854,8 @@ ${currentPathStr}
 
   function initTasks() {
     renderTasks();
-    $$("[data-view]").forEach((button) => button.addEventListener("click", () => {
-      $$("[data-view]").forEach((item) => item.setAttribute("aria-pressed", "false"));
+    $$("#view-tasks button[data-view]").forEach((button) => button.addEventListener("click", () => {
+      $$("#view-tasks button[data-view]").forEach((item) => item.setAttribute("aria-pressed", "false"));
       button.setAttribute("aria-pressed", "true");
       renderTasks();
     }));
@@ -4884,39 +4876,7 @@ ${currentPathStr}
   }
 
   function renderTasks() {
-    const allTasks = state().tasks || [];
-
-    setText("#summaryTotal", String(allTasks.length));
-    const pendingCount = allTasks.filter((t) => t.status === "확인 대기" || t.status === "진행 중").length;
-    setText("#summaryPending", String(pendingCount));
-    const doneCount = allTasks.filter((t) => t.status === "완료" || t.status === "전달 완료").length;
-    setText("#summaryDone", String(doneCount));
-
-    const view = $("[data-view][aria-pressed='true']")?.dataset.view || "list";
-    const tasks = filteredTasks();
-    const taskListElem = $("#taskList");
-    const taskBoardElem = $("#taskBoard");
-
-    if (taskListElem) taskListElem.classList.toggle("hidden", view !== "list");
-    if (taskBoardElem) taskBoardElem.classList.toggle("hidden", view !== "board");
-
-    if (taskListElem) {
-      taskListElem.innerHTML = `<table class="task-table"><thead><tr><th>상태</th><th>업무명</th><th>업무 배경</th><th>담당자</th><th>최근 업데이트</th><th>상태 변경</th></tr></thead><tbody>${tasks.map(taskRow).join("")}</tbody></table>`;
-    }
-    if (taskBoardElem) {
-      taskBoardElem.innerHTML = `<div class="board">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<section class="board-column"><h2>${status} <span class="status-pill" style="font-size:11px;">${tasks.filter(t => t.status === status).length}</span></h2>${tasks.filter((task) => task.status === status).map((task) => `<article class="task-card" style="padding:14px; background:#fff; border-radius:12px; margin-top:10px; border:1px solid #e1e8f5;"><strong style="font-size:14px; color:#202e46;">${escapeHTML(task.title || task.name)}</strong><p style="font-size:12.5px; color:#68758d; margin:6px 0;">${escapeHTML(task.background || "")}</p><small style="font-size:11.5px; color:#4a6296;">${escapeHTML(task.owner || "")} · ${escapeHTML(task.updated || "")}</small></article>`).join("") || `<p class='help' style="padding:12px; font-size:12px;">해당 업무가 없습니다.</p>`}</section>`).join("")}</div>`;
-    }
-
-    $$("[data-status-change]").forEach((select) => select.addEventListener("change", () => {
-      save((draft) => {
-        const task = draft.tasks.find((item) => item.id === select.dataset.statusChange);
-        if (task) {
-          task.status = select.value;
-          task.updated = "방금 전";
-        }
-      });
-      renderTasks();
-    }));
+    window.LingoTaskDashboard?.render();
 
     // Render AI Next Task Recommendations
     const recBox = $("#aiTaskRecommendations");
@@ -4942,32 +4902,27 @@ ${currentPathStr}
         const adding = nextActionAdding.has(taskTitleKey(item.title));
         const addError = nextActionAddErrors.has(taskTitleKey(item.title));
         return `
-          <article class="task-recommendation-card">
+          <article class="task-recommendation-card task-rec-compact" data-rec-detail="${idx}" tabindex="0" aria-label="${escapeHTML(item.title)} 상세 보기">
             <div class="task-rec-badges">
               <span class="task-rec-badge">${escapeHTML(item.role)}</span>
               <span class="task-rec-badge priority-${escapeHTML(item.priority)}">${escapeHTML(priorityLabels[item.priority] || "보통")}</span>
             </div>
             <h3 class="task-rec-title">${escapeHTML(item.title)}</h3>
-            <section class="task-rec-section">
-              <h4>해야 할 일</h4>
-              <p>${escapeHTML(item.description)}</p>
-            </section>
-            <section class="task-rec-section">
-              <h4>왜 지금 해야 하는지</h4>
-              <p>${escapeHTML(item.reason)}</p>
-            </section>
-            <section class="task-rec-section">
-              <h4>근거 · Source</h4>
-              <ul class="task-rec-sources">
-                ${item.sources.map((source) => `<li class="task-rec-source"><strong>${escapeHTML(source.label)}</strong> · ${escapeHTML(source.type)} ${source.id ? `#${escapeHTML(source.id)}` : ""}<br>${escapeHTML(source.evidence)}</li>`).join("")}
-              </ul>
-            </section>
+            <p class="task-rec-summary">${escapeHTML(item.description)}</p>
             <button class="task-rec-add ${added ? "is-added" : (addError ? "is-error" : "")}" type="button" data-add-rec="${idx}" ${added || adding ? "disabled" : ""}>
               ${added ? "✓ 업무에 추가됨" : (adding ? "추가 중..." : (addError ? "저장 실패 · 다시 시도" : "업무로 추가"))}
             </button>
           </article>
         `;
       }).join("");
+
+      $$("[data-rec-detail]").forEach(card => {
+        const open = () => window.LingoTaskDashboard?.showRecommendation(recommendations[card.dataset.recDetail]);
+        card.addEventListener("click", event => { if (!event.target.closest("button")) open(); });
+        card.addEventListener("keydown", event => {
+          if (event.target === card && ["Enter", " "].includes(event.key)) { event.preventDefault(); open(); }
+        });
+      });
 
       $$("[data-add-rec]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -4981,6 +4936,7 @@ ${currentPathStr}
           const primaryRole = s.user?.role || userRoles(s)[0] || "";
           const priorityMap = { high: "높음", medium: "보통", low: "낮음" };
           try {
+            if (!window.LingoSupabase?.getUser?.()) throw new Error("로그인 후 업무를 저장할 수 있습니다.");
             await window.LingoTaskSync.upsertTask({
               id: crypto.randomUUID(),
               projectId: s.project?.id || "",
@@ -5051,6 +5007,7 @@ ${currentPathStr}
 
       const live = $("#handoffLive");
       if (live) live.textContent = "전달이 완료되어 관련 업무 상태가 '완료' 및 신규 수신팀 태스크로 실시간 동기화되었습니다.";
+      alert("전달이 완료되었습니다");
       const btn = $("[data-run-handoff]");
       if (btn) btn.disabled = true;
     });

@@ -181,12 +181,13 @@
       projectId = state.project.id;
       task.projectId = projectId;
     }
+    if (!isUuid(task.dbId) && isUuid(task.id)) task.dbId = task.id;
     const taskId = dbId(task);
     await upsert("tasks", {
       id: taskId,
       project_id: projectId,
       document_id: isUuid(task.documentId) ? task.documentId : (isUuid(state?.document?.id) ? state.document.id : null),
-      assignee_id: user.id,
+      assignee_id: isUuid(task.assignee?.id) ? task.assignee.id : user.id,
       title: task.title || task.name,
       background: task.background || "",
       status: task.status || "진행 중",
@@ -197,6 +198,43 @@
       sort_order: Number(task.sortOrder || 0)
     });
     return true;
+  }
+
+  function taskFromRow(item) {
+    const profile = item.assignee || {};
+    return {
+      id: item.id, dbId: item.id, projectId: item.project_id, documentId: item.document_id,
+      title: item.title, name: item.title, background: item.background || "",
+      status: item.status, isCompleted: Boolean(item.is_completed),
+      owner: profile.name || "미지정", assignee: { id: item.assignee_id, name: profile.name || "미지정", role: profile.primary_role || "", initial: (profile.name || "?").slice(0, 1) },
+      updatedAt: item.updated_at, updated: item.updated_at ? new Date(item.updated_at).toLocaleString("ko-KR") : "—",
+      priority: item.priority || "보통", originType: item.origin_type || "manual",
+      sortOrder: item.sort_order || 0, dueDate: item.due_date || "", completionReview: item.completion_review || null
+    };
+  }
+
+  async function listTasks(projectId) {
+    if (!user || !isUuid(projectId)) throw new Error("로그인 후 저장된 프로젝트의 업무를 조회할 수 있습니다.");
+    const rows = [];
+    for (let offset = 0; ; offset += 500) {
+      const page = await select("tasks", `select=*,assignee:profiles!tasks_assignee_id_fkey(name,primary_role)&project_id=eq.${projectId}&order=updated_at.desc,id.asc&limit=500&offset=${offset}`);
+      rows.push(...page);
+      if (page.length < 500) break;
+    }
+    return rows.map(taskFromRow);
+  }
+
+  async function completeTask(taskId, projectId, review) {
+    if (!user || !isUuid(taskId) || !isUuid(projectId)) throw new Error("로그인 및 저장된 업무 정보를 확인해주세요.");
+    const rows = await request(`/rest/v1/tasks?id=eq.${taskId}&project_id=eq.${projectId}&status=neq.완료&select=*,assignee:profiles!tasks_assignee_id_fkey(name,primary_role)`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status: "완료", is_completed: true, completion_review: {
+        issues: review.issues, memo: review.memo, completed_by: user.id, completed_at: new Date().toISOString()
+      } })
+    });
+    if (!rows?.length) throw new Error("업무가 이미 완료되었거나 수정 권한이 없습니다. 목록을 다시 확인해주세요.");
+    return taskFromRow(rows[0]);
   }
 
   async function syncState(state) {
@@ -241,10 +279,7 @@
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {
       id: dbId(item), document_id: document.id, requirement_code: item.id, title: item.title, body: item.body || "", is_confirmed: Boolean(item.confirmed), sort_order: index
     })));
-    await Promise.all((state.tasks || []).map((item) => upsert("tasks", {
-      id: dbId(item), project_id: state.project.id, document_id: document.id, assignee_id: user.id, title: item.title || item.name, background: item.background || "", status: item.status || "진행 중",
-      priority: item.priority || "보통", origin_type: item.originType || "manual", is_completed: Boolean(item.isCompleted), sort_order: Number(item.sortOrder || 0)
-    })));
+    await Promise.all((state.tasks || []).filter(item => !item.projectId || item.projectId === state.project.id).map(item => saveTask(item, state)));
     await Promise.all((state.reviews || []).map((item) => upsert("review_items", {
       id: dbId(item), document_id: document.id, reviewer_role: item.role, target_code: item.target || "", title: item.title,
       reason: item.reason || "", impact: item.impact || "", evidence: item.evidence || "", suggestion: item.suggestion || "", status: item.applied ? "applied" : "open"
@@ -270,7 +305,7 @@
     const [profileRows, documents, tasks, handoffs, sourceRows] = await Promise.all([
       select("profiles", `select=*&id=eq.${user.id}`),
       select("documents", `select=*&project_id=eq.${project.id}&order=updated_at.desc`),
-      select("tasks", `select=*&project_id=eq.${project.id}&order=updated_at.desc`),
+      listTasks(project.id),
       select("handoffs", `select=*&project_id=eq.${project.id}&order=updated_at.desc&limit=1`),
       select("project_sources", `select=*&project_id=eq.${project.id}&order=created_at.asc`)
     ]);
@@ -313,7 +348,7 @@
           confirmedNotes: content.confirmedNotes || []
         };
       }
-      draft.tasks = tasks.map((item) => ({ dbId: item.id, id: item.id, status: item.status, name: item.title, title: item.title, background: item.background || "", owner: draft.user.name, updated: "저장됨", priority: item.priority || "보통", originType: item.origin_type || "manual", isCompleted: Boolean(item.is_completed), sortOrder: Number(item.sort_order || 0), dueDate: item.due_date || "" }));
+      draft.tasks = tasks;
       draft.reviews = reviews.map((item) => ({ dbId: item.id, id: item.id, role: item.reviewer_role, target: item.target_code, title: item.title, reason: item.reason, impact: item.impact, evidence: item.evidence, suggestion: item.suggestion, applied: item.status === "applied" }));
       if (handoff) draft.handoff = { ...draft.handoff, id: handoff.id, status: handoff.status === "sent" ? "전달 완료" : "준비 중", recipient: handoff.recipient_text || "", message: handoff.message || "", additionalWork: handoff.additional_work_count || 0, effort: handoff.estimated_effort || "", scheduleImpact: handoff.schedule_impact || "" };
     });
@@ -328,5 +363,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listProjects, loadWorkspace, autoSaveDebounced };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced };
 })();

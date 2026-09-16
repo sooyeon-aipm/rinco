@@ -544,6 +544,7 @@
                 <div class="db-control-bar">
                   <div class="db-title-group">
                     <h2>작업 현황</h2>
+                    <a class="button ghost-btn" href="#/tasks">전체 업무 보기 →</a>
                   </div>
 
                   <div class="db-filter-controls">
@@ -680,7 +681,7 @@
             <div class="dashboard-summary" aria-label="업무 현황 요약">
               <div><strong id="summaryTotal">0</strong><span>전체 업무</span></div>
               <div><strong id="summaryPending">0</strong><span>확인 필요</span></div>
-              <div><strong id="summaryDone">0</strong><span>전달 완료</span></div>
+              <div><strong id="summaryDone">0</strong><span>완료</span></div>
             </div>
 
             <div class="toolbar" aria-label="업무 도구" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin: 24px 0 16px;">
@@ -692,7 +693,7 @@
                 <div style="display:flex; align-items:center; gap:6px;">
                   <span style="font-size:12.5px; font-weight:600; color:#68758d;">상태:</span>
                   <select class="select" id="taskFilter">
-                    <option>전체</option><option>진행 중</option><option>확인 대기</option><option>완료</option><option>전달 완료</option>
+                    <option>전체</option><option>진행 중</option><option>검토 필요</option><option>완료</option>
                   </select>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
@@ -711,13 +712,16 @@
               </div>
             </div>
 
-            <div id="taskList"></div>
-            <div id="taskBoard" class="hidden"></div>
-
             <section class="project-summary glass-panel" aria-labelledby="nextTaskTitle" style="margin-top:32px; padding:24px; border-radius:18px; background:rgba(255,255,255,0.75);">
               <p class="eyebrow" style="color:#4a6296; font-weight:700; font-size:12px; margin-bottom:4px;">✨ 링코 AI 추천</p>
               <h2 id="nextTaskTitle" style="font-size:18px; font-weight:700; color:#202e46; margin:0 0 16px;">AI 다음 추천 작업</h2>
               <div class="recommendations-grid task-recommendations-grid" id="aiTaskRecommendations" aria-live="polite"></div>
+            </section>
+            <section class="project-summary glass-panel task-database-panel" aria-labelledby="taskDatabaseTitle">
+              <h2 id="taskDatabaseTitle">프로젝트 업무 목록</h2>
+              <p id="taskDatabaseStatus" class="help" role="status"></p>
+              <div id="taskList"></div>
+              <div id="taskBoard" class="hidden"></div>
             </section>
           </section>
         </section>
@@ -833,6 +837,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
   <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="assets/js/screen-spec.js?v=ai-flow-v4"></script>
+  <script src="assets/js/task-dashboard.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

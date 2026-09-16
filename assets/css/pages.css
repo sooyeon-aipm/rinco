@@ -2083,6 +2083,29 @@ body[data-route="onboarding-role"] #main {
 
 .prd-milestone-arrow { color: var(--color-text-muted); }
 
+/* Dashboard-only presentation; full recommendation content stays in memory/DB. */
+#view-tasks .task-rec-compact { min-height: 0; gap: 12px; padding: 20px; cursor: pointer; }
+#view-tasks .task-rec-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; color: var(--color-text-muted); }
+#view-tasks .task-rec-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#view-tasks .task-rec-add { background: transparent; color: var(--color-text-secondary); border: 1px solid var(--color-text-secondary); }
+#view-tasks .task-rec-compact:focus-visible { outline: 2px solid var(--color-text-secondary); outline-offset: 3px; }
+.task-database-panel { margin-top: 24px; padding: 24px; }
+.task-database-panel #taskList { overflow-x: auto; }
+.task-database-panel .task-table { min-width: 760px; }
+.task-database-panel td { overflow-wrap: anywhere; max-width: 320px; }
+.task-detail-modal { margin: 0; }
+.task-detail-modal::backdrop { background: rgba(32,46,70,.3); }
+.task-detail-modal .modal-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-detail-modal h2 { font-size: 19px; }
+.task-completion-review { padding: 16px; flex-shrink: 0; overflow-wrap: anywhere; }
+.task-completion-review header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-completion-review h3 { font-size: 17px; }
+.task-completion-review form { display: grid; gap: 16px; margin-top: 16px; }
+.task-completion-review fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.task-completion-review fieldset label { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.task-completion-review .textarea { width: 100%; margin-top: 8px; }
+.task-review-memo { white-space: pre-wrap; }
+
 .prd-intake-content {
   max-width: 680px;
   margin: 20px auto 0;
