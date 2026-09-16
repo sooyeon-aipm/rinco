@@ -5,6 +5,7 @@ const screenSpec = require("./screen-spec");
 const roleReview = require("./role-review");
 const reviewFeedback = require("./review-feedback");
 const nextAction = require("./next-action");
+const screenSpecProposal = require("./screen-spec-proposal");
 
 const OUTPUT_SCHEMAS = Object.freeze({
   [projectChat.OUTPUT_SCHEMA.name]: projectChat.OUTPUT_SCHEMA,
@@ -13,7 +14,8 @@ const OUTPUT_SCHEMAS = Object.freeze({
   [screenSpec.OUTPUT_SCHEMA.name]: screenSpec.OUTPUT_SCHEMA,
   [roleReview.OUTPUT_SCHEMA.name]: roleReview.OUTPUT_SCHEMA,
   [reviewFeedback.OUTPUT_SCHEMA.name]: reviewFeedback.OUTPUT_SCHEMA,
-  [nextAction.OUTPUT_SCHEMA.name]: nextAction.OUTPUT_SCHEMA
+  [nextAction.OUTPUT_SCHEMA.name]: nextAction.OUTPUT_SCHEMA,
+  [screenSpecProposal.OUTPUT_SCHEMA.name]: screenSpecProposal.OUTPUT_SCHEMA
 });
 
 function getOutputSchema(key) {

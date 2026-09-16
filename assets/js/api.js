@@ -130,11 +130,14 @@
     }
   }
 
-  async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL }) {
+  async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL, diagnosticRequestId = "" }) {
     const accessToken = await window.LingoSupabase?.getAccessToken?.();
     const response = await fetch(`${getApiBaseUrl()}/api/ai-feature`, {
       method: "POST",
-      headers: requestHeaders(accessToken),
+      headers: {
+        ...requestHeaders(accessToken),
+        ...(diagnosticRequestId ? { "X-Rinco-Diagnostic-Request-Id": diagnosticRequestId } : {})
+      },
       body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model })
     });
     if (!response.ok) throw await createApiError(response, "AI 기능 요청에 실패했습니다.");

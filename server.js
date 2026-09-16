@@ -46,7 +46,7 @@ function applyApiCors(req, res) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Rinco-Diagnostic-Request-Id");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
 }
 
@@ -160,6 +160,7 @@ const server = http.createServer(async (req, res) => {
           body,
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
+          diagnosticRequestId: req.headers["x-rinco-diagnostic-request-id"],
           config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY }
         });
         return json(res, 200, result);
@@ -172,6 +173,15 @@ const server = http.createServer(async (req, res) => {
       });
       return json(res, error.statusCode || 500, { error: error.message || "AI 요청 처리에 실패했습니다." });
     }
+  }
+  if (pathname === "/env.js" && (req.method === "GET" || req.method === "HEAD")) {
+    const envScript = `window.ENV = ${JSON.stringify({
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    })};`;
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
+    if (req.method === "HEAD") return res.end();
+    return res.end(envScript);
   }
   const publicPath = pathname === "/" || pathname === "/index.html" || pathname === "/env.js" || pathname.startsWith("/assets/");
   if (!publicPath || (req.method !== "GET" && req.method !== "HEAD")) {

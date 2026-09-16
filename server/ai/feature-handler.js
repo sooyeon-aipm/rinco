@@ -1,11 +1,49 @@
 const { createSupabaseRestClient } = require("./supabase-rest");
 const { buildProjectContext } = require("./context-builder");
 const { buildFeatureRequest } = require("./feature-service");
-const { callAI } = require("./potens-client");
+const { callAI, callAIStream } = require("./potens-client");
 const { parseStructuredOutput } = require("./structured-output");
 
 function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || "");
+}
+
+async function callFeatureAI({ prompt, model, apiKey, stream, onStreamEvent }) {
+  if (!stream) return callAI({ prompt, model, apiKey });
+  let message = "";
+  const result = await callAIStream({
+    prompt,
+    model,
+    apiKey,
+    onText(text) {
+      message += text;
+      onStreamEvent?.({ type: "text" });
+    }
+  });
+  onStreamEvent?.({ type: "end" });
+  return { message, tokenUsage: result.tokenUsage };
+}
+
+function createPerfRequestId(value) {
+  const supplied = String(value || "").trim();
+  if (/^[a-zA-Z0-9_-]{1,80}$/.test(supplied)) return supplied;
+  return `prd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function perfLog(perf, stage, details = {}) {
+  if (!perf) return;
+  console.log(`[AI PERF][prd][${perf.requestId}] ${stage}`, details);
+}
+
+function perfElapsed(perf, timestamp = Date.now()) {
+  return perf ? timestamp - perf.startedAt : null;
+}
+
+function structuredOutputFailureDetails(error) {
+  return {
+    errorType: error.code || "unknown",
+    validationErrors: Array.isArray(error.validationErrors) ? error.validationErrors.slice(0, 10) : []
+  };
 }
 
 async function resolveProjectContext({ body, user, authorization, config }) {
@@ -21,7 +59,7 @@ async function resolveProjectContext({ body, user, authorization, config }) {
   return body.projectContext && typeof body.projectContext === "object" ? body.projectContext : {};
 }
 
-async function runFeature({ body, user, authorization, config }) {
+async function runFeature({ body, user, authorization, config, diagnosticRequestId = "" }) {
   const userInput = String(body.userInput || "").trim();
   if (userInput.length < 2 || userInput.length > 12000) {
     const error = new Error("AI 기능 요청 내용이 올바르지 않습니다.");
@@ -39,31 +77,107 @@ async function runFeature({ body, user, authorization, config }) {
     userInput,
     includeOutputSchema: true
   });
-  let result = await callAI({
-    prompt: request.prompt,
-    model: String(body.model || "claude-4-6-sonnet"),
-    apiKey: config.potensApiKey
+  const isPrd = body.documentType === "prd";
+  const perf = isPrd ? { requestId: createPerfRequestId(diagnosticRequestId), startedAt: Date.now(), firstChunkAt: null, chunkCount: 0 } : null;
+  const model = String(body.model || "claude-4-6-sonnet");
+  const stream = body.documentType === "screen_spec" || body.documentType === "prd" || body.documentType === "feature_spec";
+  perfLog(perf, "request_start", {
+    endpoint: stream ? "/api/chat-stream" : "/api/chat",
+    model,
+    ...request.diagnostics
+  });
+
+  let result;
+  try {
+    result = await callFeatureAI({
+      prompt: request.prompt,
+      model,
+      apiKey: config.potensApiKey,
+      stream,
+      onStreamEvent(event) {
+        if (!perf || event.type !== "text") return;
+        perf.chunkCount += 1;
+        if (!perf.firstChunkAt) {
+          perf.firstChunkAt = Date.now();
+          perfLog(perf, "stream_first_chunk", { elapsedMs: perfElapsed(perf, perf.firstChunkAt) });
+        }
+      }
+    });
+  } catch (error) {
+    perfLog(perf, "initial_request_failed", {
+      endpoint: stream ? "/api/chat-stream" : "/api/chat",
+      elapsedMs: perfElapsed(perf),
+      httpStatus: error.statusCode || null,
+      errorType: error.code || "request_failed"
+    });
+    throw error;
+  }
+  perfLog(perf, "initial_stream_complete", {
+    endpoint: stream ? "/api/chat-stream" : "/api/chat",
+    elapsedMs: perfElapsed(perf),
+    firstChunkMs: perf?.firstChunkAt ? perf.firstChunkAt - perf.startedAt : null,
+    textChunkCount: perf?.chunkCount || 0,
+    outputChars: String(result.message || "").length,
+    httpStatus: "unavailable_on_success"
   });
 
   try {
+    const data = parseStructuredOutput(result.message, request.outputSchema);
+    perfLog(perf, "initial_parse_and_validation_success", { elapsedMs: perfElapsed(perf) });
     return {
       featureKey: request.featureKey,
-      data: parseStructuredOutput(result.message, request.outputSchema),
+      data,
       token_usage: result.tokenUsage
     };
-  } catch (_) {
-    result = await callAI({
-      prompt: `${request.prompt}\n\nIMPORTANT: 이전 응답의 형식이 유효하지 않았습니다. 설명, Markdown 코드 펜스, 주석 없이 OUTPUT SCHEMA를 정확히 만족하는 JSON 객체만 반환하세요.`,
-      model: String(body.model || "claude-4-6-sonnet"),
-      apiKey: config.potensApiKey
+  } catch (error) {
+    perfLog(perf, "initial_parse_or_validation_failed", {
+      elapsedMs: perfElapsed(perf),
+      ...structuredOutputFailureDetails(error)
+    });
+    if (body.documentType === "screen_spec") {
+      console.error("[screen_spec] structured output validation failed", {
+        code: error.code || "UNKNOWN",
+        validationErrors: error.validationErrors || []
+      });
+      error.statusCode = 502;
+      throw error;
+    }
+    const retryStartedAt = Date.now();
+    perfLog(perf, "retry_start", { endpoint: "/api/chat", elapsedMs: perfElapsed(perf, retryStartedAt) });
+    try {
+      result = await callAI({
+        prompt: `${request.prompt}\n\nIMPORTANT: 이전 응답의 형식이 유효하지 않았습니다. 설명, Markdown 코드 펜스, 주석 없이 OUTPUT SCHEMA를 정확히 만족하는 JSON 객체만 반환하세요.`,
+        model,
+        apiKey: config.potensApiKey
+      });
+    } catch (retryError) {
+      perfLog(perf, "retry_request_failed", {
+        endpoint: "/api/chat",
+        elapsedMs: Date.now() - retryStartedAt,
+        httpStatus: retryError.statusCode || null,
+        errorType: retryError.code || "request_failed"
+      });
+      throw retryError;
+    }
+    perfLog(perf, "retry_response_received", {
+      endpoint: "/api/chat",
+      elapsedMs: Date.now() - retryStartedAt,
+      outputChars: String(result.message || "").length,
+      httpStatus: "unavailable_on_success"
     });
     try {
+      const data = parseStructuredOutput(result.message, request.outputSchema);
+      perfLog(perf, "retry_parse_and_validation_success", { elapsedMs: Date.now() - retryStartedAt });
       return {
         featureKey: request.featureKey,
-        data: parseStructuredOutput(result.message, request.outputSchema),
+        data,
         token_usage: result.tokenUsage
       };
     } catch (error) {
+      perfLog(perf, "retry_parse_or_validation_failed", {
+        elapsedMs: Date.now() - retryStartedAt,
+        ...structuredOutputFailureDetails(error)
+      });
       error.statusCode = 502;
       throw error;
     }

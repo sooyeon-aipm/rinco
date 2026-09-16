@@ -86,6 +86,21 @@ button:disabled {
   box-sizing: border-box;
 }
 
+/* Sidebar 내부 뷰는 공통 Sidebar Column의 콘텐츠 폭을 그대로 사용한다. */
+#sidebarNav,
+.sidebar-chat-panel {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.sidebar-chat-panel,
+.sidebar-chat-panel * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .app-shell .main {
   flex: 1 1 0%;
   min-width: 0;
@@ -566,15 +581,19 @@ body[data-route="onboarding-role"] .content {
 }
 
 .app-shell.sidebar-collapsed .sidebar-footer {
-  flex-direction: column;
+  display: none;
 }
 
-/* Sidebar Chat Mode (프로젝트 홈 전용) */
+.app-shell.sidebar-collapsed .sidebar.sidebar-chat-mode {
+  overflow: hidden;
+}
+
+.app-shell.sidebar-collapsed .sidebar-chat-panel {
+  display: none !important;
+}
+
+/* Sidebar Chat Mode: 폭은 공통 Sidebar Column을 유지한다. */
 .sidebar.sidebar-chat-mode {
-  width: 380px !important;
-  min-width: 380px !important;
-  max-width: 380px !important;
-  flex: 0 0 380px !important;
   padding: 20px 16px 16px;
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 2px 0 16px rgba(32, 46, 70, 0.05);
@@ -792,7 +811,7 @@ body[data-route="onboarding-role"] .content {
 
 .chat-action-chips-btns {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
 }
 

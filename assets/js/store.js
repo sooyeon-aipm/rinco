@@ -5,6 +5,11 @@
   window.selectChoiceOption = function(btn) {
     if (!btn) return;
     const parent = btn.closest("[data-choice-group]");
+    if (parent?.dataset.choiceMultiple === "true") {
+      const isPressed = btn.getAttribute("aria-pressed") === "true";
+      btn.setAttribute("aria-pressed", isPressed ? "false" : "true");
+      return;
+    }
     if (parent) {
       parent.querySelectorAll(".choice").forEach((item) => item.setAttribute("aria-pressed", "false"));
     }
@@ -25,7 +30,7 @@
       if (store) {
         store.update((draft) => {
           const projName = draft.project.name || "링코 프로젝트";
-          let docTitle = `${projName} 기능명세서`;
+          let docTitle = `${projName} 기능정의서`;
           if (type === "meeting") docTitle = `${projName} 회의록 및 결정사항 정리`;
           if (type === "newdoc") docTitle = `${projName} 신규 요구사항 명세서`;
 
@@ -61,6 +66,7 @@
       name: "",
       access: "",
       role: "",
+      roles: [],
       responsibility: ""
     },
     document: {
@@ -119,7 +125,7 @@
       // Authenticated users only: keep the browser cache responsive, then sync the full workspace.
       if (window.LingoSupabase) {
         window.LingoSupabase.autoSaveDebounced("storeSync", () => {
-          window.LingoSupabase.syncState(state).catch((error) => {
+          window.LingoSupabase.syncState(load()).catch((error) => {
             console.warn("[Supabase sync] 저장에 실패했습니다.", error);
           });
         }, 1000);
@@ -199,7 +205,7 @@
           break;
         }
 
-        // 4. 업무 전달 (Handoff / Slack) 완료 시
+        // 4. 업무 전달(Slack) 완료 시
         case "HANDOFF_SENT": {
           // 기존 검토 태스크 일괄 완료 처리
           await this.updateTaskStatusByDocument(documentId, "진행 중", "완료");
@@ -230,33 +236,43 @@
 
     async upsertTask(taskData) {
       const store = window.LingoStore;
-      store.update((draft) => {
-        if (!draft.tasks) draft.tasks = [];
-        const existingIdx = draft.tasks.findIndex((t) => t.id === taskData.id || (t.documentId && t.documentId === taskData.documentId && t.title === taskData.title));
-        if (existingIdx >= 0) {
-          draft.tasks[existingIdx] = { ...draft.tasks[existingIdx], ...taskData };
-        } else {
-          draft.tasks.unshift({ sortOrder: draft.tasks.length, ...taskData });
-        }
+      const before = store.get();
+      const normalizedTitle = String(taskData.title || taskData.name || "").trim();
+      const titleKey = normalizedTitle.toLocaleLowerCase("ko-KR").replace(/\s+/g, " ");
+      const duplicate = (before.tasks || []).find((item) => {
+        const existingTitle = String(item.title || item.name || "").trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, " ");
+        return item.id === taskData.id || (titleKey && existingTitle === titleKey);
       });
+      if (duplicate) return { created: false, duplicate: true, task: duplicate, persisted: true };
 
-      if (window.LingoSupabase) {
-        try {
-          const s = store.get();
-          await window.LingoSupabase.client.from("tasks").upsert({
-            id: taskData.id,
-            project_id: taskData.projectId || s.project?.id || null,
-            title: taskData.title,
-            status: taskData.status || "진행 중",
-            is_completed: taskData.isCompleted || false,
-            due_date: taskData.dueDate || null,
-            priority: taskData.priority || "보통",
-            origin_type: taskData.originType || "manual"
-          });
-        } catch (err) {
-          console.warn("[LingoTaskSync] Supabase task upsert fallback", err);
-        }
+      const assigneeName = taskData.assignee?.name || before.user?.name || "담당자";
+      const assigneeRole = taskData.assignee?.role || before.user?.role || "";
+      const normalizedTask = {
+        ...taskData,
+        id: taskData.id || crypto.randomUUID(),
+        title: normalizedTitle,
+        name: normalizedTitle,
+        background: taskData.background || taskData.description || "",
+        owner: taskData.owner || [assigneeName, assigneeRole].filter(Boolean).join(" · "),
+        updated: taskData.updated || "방금 전",
+        status: taskData.status || "진행 중",
+        isCompleted: Boolean(taskData.isCompleted),
+        originType: taskData.originType || "manual",
+        sortOrder: Number(taskData.sortOrder ?? (before.tasks || []).length)
+      };
+
+      const next = structuredClone(before);
+      if (!next.tasks) next.tasks = [];
+      next.tasks.unshift(normalizedTask);
+      if (window.LingoSupabase?.getUser?.()) {
+        await window.LingoSupabase.saveTask(normalizedTask, next);
       }
+      const latest = store.get();
+      if (latest.project?.id === before.project?.id) {
+        store.update(draft => { draft.tasks = [normalizedTask, ...(draft.tasks || [])]; });
+      }
+      window.dispatchEvent(new CustomEvent("rinco:tasks-changed"));
+      return { created: true, duplicate: false, task: normalizedTask, persisted: Boolean(window.LingoSupabase?.getUser?.()) };
     },
 
     async updateTaskStatusByDocument(documentId, fromStatus, toStatus) {
@@ -275,4 +291,3 @@
     }
   };
 })();
-
