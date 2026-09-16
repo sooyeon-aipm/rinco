@@ -258,12 +258,17 @@
       extracted_text: source.extracted_text || null
     })));
     const document = state.document;
-    const documents = [state.prdDocument, state.funcSpecDocument, document]
+    const documents = [...(state.prdVersions || []), state.prdDocument, state.funcSpecDocument, document]
       .filter(Boolean)
       .reduce((items, item) => {
         const type = ["기능명세서", "기능정의서", "feature_spec"].includes(item.docType) ? "기능정의서" : "PRD";
         item.docType = type;
-        const index = items.findIndex((candidate) => (candidate.docType || "PRD") === type);
+        const itemKey = type === "PRD" ? `${type}:${item.id || item.version || "v1.0"}` : type;
+        const index = items.findIndex((candidate) => {
+          const candidateType = candidate.docType || "PRD";
+          const candidateKey = candidateType === "PRD" ? `${candidateType}:${candidate.id || candidate.version || "v1.0"}` : candidateType;
+          return candidateKey === itemKey;
+        });
         if (index === -1) items.push(item); else items[index] = item;
         return items;
       }, []);
@@ -273,7 +278,13 @@
         id: item.id, project_id: state.project.id, created_by: user.id, title: item.title || `${state.project.name} ${item.docType || "PRD"}`,
         document_type: item.docType || "PRD", version: item.version || "v1.0", status: "draft",
         overview: item.sections?.overview || "", user_flow: item.sections?.flow || "", done_criteria: item.sections?.done || "",
-        content: { markdownContent: item.markdownContent || "", renderedHtml: item.renderedHtml || null, sections: item.sections || {}, confirmedNotes: item.confirmedNotes || [] }
+        content: {
+          markdownContent: item.markdownContent || "",
+          renderedHtml: item.renderedHtml || null,
+          sections: item.sections || {},
+          confirmedNotes: item.confirmedNotes || [],
+          prdInterview: item.prdInterview || null
+        }
       });
     }));
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {
@@ -309,7 +320,12 @@
       select("handoffs", `select=*&project_id=eq.${project.id}&order=updated_at.desc&limit=1`),
       select("project_sources", `select=*&project_id=eq.${project.id}&order=created_at.asc`)
     ]);
-    const document = documents.find((item) => item.document_type === "PRD") || documents[0];
+    const prdDocuments = documents.filter((item) => item.document_type === "PRD");
+    const versionRank = (value) => {
+      const match = String(value || "").match(/^v?(\d+)\.(\d+)$/i);
+      return match ? Number(match[1]) * 1000000 + Number(match[2]) : 0;
+    };
+    const document = [...prdDocuments].sort((a, b) => versionRank(b.version) - versionRank(a.version))[0] || documents[0];
     const [requirements, reviews] = document ? await Promise.all([
       select("document_requirements", `select=*&document_id=eq.${document.id}&order=sort_order.asc`),
       select("review_items", `select=*&document_id=eq.${document.id}&order=created_at.asc`)
@@ -334,9 +350,27 @@
           ...draft.document, id: document.id, title: document.title, docType: document.document_type || "PRD", version: document.version, status: document.status,
           markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
           sections: content.sections || { overview: document.overview || "", flow: document.user_flow || "", done: document.done_criteria || "", exceptions: [], requirements: requirements.map((item) => ({ dbId: item.id, id: item.requirement_code, title: item.title, body: item.body || "", confirmed: item.is_confirmed })) },
-          confirmedNotes: content.confirmedNotes || []
+          confirmedNotes: content.confirmedNotes || [],
+          prdInterview: content.prdInterview || null
         };
       }
+      draft.prdVersions = prdDocuments
+        .filter((item) => item.id !== document?.id)
+        .map((item) => {
+          const content = item.content && typeof item.content === "object" ? item.content : {};
+          return {
+            id: item.id,
+            title: item.title,
+            docType: "PRD",
+            version: item.version || "v1.0",
+            status: item.status,
+            markdownContent: content.markdownContent || "",
+            renderedHtml: content.renderedHtml || null,
+            sections: content.sections || { overview: item.overview || "", flow: item.user_flow || "", done: item.done_criteria || "", exceptions: [], requirements: [] },
+            confirmedNotes: content.confirmedNotes || [],
+            prdInterview: content.prdInterview || null
+          };
+        });
       const featureDocument = documents.find((item) => ["기능명세서", "기능정의서", "feature_spec"].includes(item.document_type));
       if (document?.document_type === "PRD") draft.prdDocument = structuredClone(draft.document);
       if (featureDocument) {

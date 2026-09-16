@@ -82,6 +82,7 @@
         done: ""
       }
     },
+    prdVersions: [],
     reviews: [],
     handoff: {
       status: "",

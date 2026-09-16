@@ -1176,7 +1176,7 @@
         draft.document.docType = docType;
         draft.document.title = data.title || `${draft.project.name || "링코 프로젝트"} ${docType}`;
         draft.document.status = "AI 초안 · 사용자 검토 필요";
-        draft.document.version = "v1.0";
+        draft.document.version = draft.document.version || "v1.0";
         draft.document.markdownContent = data.markdownContent || "";
         draft.document.sections.overview = data.purpose || data.oneLineDefinition || data.background || "";
         draft.document.sections.flow = (data.normalFlow || data.flows || data.userScenarios || []).map(readableItem).filter(Boolean).join(" → ");
@@ -2091,6 +2091,95 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     return String(str || "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   }
 
+  function versionParts(value) {
+    const match = String(value || "").match(/^v?(\d+)\.(\d+)$/i);
+    return match ? [Number(match[1]), Number(match[2])] : [1, 0];
+  }
+
+  function nextPrdVersion(workspace) {
+    const versions = [workspace.document, workspace.prdDocument, ...(workspace.prdVersions || [])]
+      .filter((item) => item?.docType === "PRD")
+      .map((item) => versionParts(item.version));
+    const latest = versions.sort((a, b) => b[0] - a[0] || b[1] - a[1])[0] || [1, 0];
+    return `v${latest[0]}.${latest[1] + 1}`;
+  }
+
+  function savePrdSnapshot(list, document) {
+    if (!hasPrdContent(document)) return list;
+    const snapshot = structuredClone(document);
+    const index = list.findIndex((item) => item.id && snapshot.id ? item.id === snapshot.id : item.version === snapshot.version);
+    if (index >= 0) list[index] = snapshot;
+    else list.push(snapshot);
+    return list;
+  }
+
+  function startNewPrdVersion() {
+    const current = state();
+    if (current.document?.docType !== "PRD" || !hasPrdContent(current.document)) return;
+    const nextVersion = nextPrdVersion(current);
+    if (!window.confirm(`현재 ${current.document.version || "v1.0"}을 보관하고 ${nextVersion} PRD를 만드시겠습니까?`)) return;
+    save((draft) => {
+      const previous = structuredClone(draft.document);
+      draft.prdVersions = savePrdSnapshot([...(draft.prdVersions || [])], previous);
+      const next = {
+        docType: "PRD",
+        title: `${draft.project?.name || "링코 프로젝트"} PRD`,
+        version: nextVersion,
+        status: "사전 질문 입력 중",
+        confirmedNotes: [],
+        markdownContent: "",
+        renderedHtml: null,
+        sections: { overview: "", flow: "", requirements: [], exceptions: [], done: "" },
+        prdInterview: {
+          answers: structuredClone(previous.prdInterview?.answers || {}),
+          seedPrompt: "",
+          view: "intake"
+        }
+      };
+      draft.document = next;
+      draft.prdDocument = structuredClone(next);
+    });
+    navigate("document-draft");
+    renderDocument();
+  }
+
+  function openPrdVersion(version) {
+    save((draft) => {
+      const history = savePrdSnapshot([...(draft.prdVersions || [])], draft.document);
+      const index = history.findIndex((item) => item.version === version);
+      if (index < 0) return;
+      const selected = structuredClone(history[index]);
+      history.splice(index, 1);
+      draft.prdVersions = history;
+      draft.document = selected;
+      draft.prdDocument = structuredClone(selected);
+    });
+    renderDocument();
+  }
+
+  function renderVersionHistory(doc, workspace) {
+    const list = document.getElementById("versionHistoryList");
+    if (!list) return;
+    if (doc.docType !== "PRD") {
+      list.innerHTML = `<li class="help">✓ ${escapeHTML(doc.version || "v1.0")} 현재 문서 · 자동 저장</li>`;
+      return;
+    }
+    const archived = (workspace.prdVersions || [])
+      .filter((item) => item?.version && item.version !== doc.version)
+      .sort((a, b) => {
+        const av = versionParts(a.version);
+        const bv = versionParts(b.version);
+        return bv[0] - av[0] || bv[1] - av[1];
+      });
+    list.innerHTML = `
+      <li class="help" style="margin-bottom:8px;">✓ ${escapeHTML(doc.version || "v1.0")} 현재 버전 · 자동 저장</li>
+      ${archived.map((item) => `<li style="margin-bottom:6px;"><button class="button ghost-btn" type="button" data-open-prd-version="${escapeHTML(item.version)}" style="width:100%; justify-content:flex-start; padding:7px 10px;">${escapeHTML(item.version)} 열기 · ${escapeHTML(item.title || "PRD")}</button></li>`).join("")}
+    `;
+    list.querySelectorAll("[data-open-prd-version]").forEach((button) => {
+      button.addEventListener("click", () => openPrdVersion(button.dataset.openPrdVersion));
+    });
+  }
+
   function setPrdView(view) {
     const current = state();
     if (current.document?.docType !== "PRD") return;
@@ -2148,6 +2237,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     }
     if (reviewPanel) reviewPanel.style.display = isCompleted ? "block" : "none";
     renderPrdMilestone(doc, prdView, hasPRD);
+    renderVersionHistory(doc, s);
 
     if (isPrdIntake || isGenerating || !doc.title || (!doc.markdownContent && (!doc.sections || !doc.sections.overview))) {
       if (isGenerating && (doc.docType === "기능명세서" || doc.docType === "기능정의서")) {
@@ -2198,7 +2288,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>${doc.docType} 생성 중</span></div>
             <div class="prd-generation-wait" role="status" aria-live="polite">
               <h3>PRD 생성 중</h3>
-              <p>잠시만 기다려 주세요. 입력한 내용을 바탕으로 기존 18개 PRD 항목을 생성합니다.</p>
+          <p>잠시만 기다려 주세요. 입력한 내용을 바탕으로 핵심 PRD를 생성합니다.</p>
               <button class="button primary-btn prd-generation-button" type="button" disabled><span class="prd-loading-spinner" aria-hidden="true"></span><span class="prd-generation-message">${PRD_LOADING_MESSAGES[0]}</span></button>
             </div>`;
           return;
@@ -2261,7 +2351,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const currentState = state();
           const project = currentState.project || {};
           const responseText = PRD_INTAKE_QUESTIONS.map((question, index) => `${index + 1}. ${question.label}\n답변: ${answers[question.id]}`).join("\n\n");
-          const prompt = `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${(currentState.user?.roles || [currentState.user?.role]).filter(Boolean).join(", ") || "미정"}\n\n${responseText}\n\n위 정보로 기존 18개 Base PRD 구조의 초안을 작성해줘. 사용자가 말하지 않은 내용은 확정 사실로 만들지 말고, 정보가 부족한 항목은 정보_누락, 미검증_가설, 논의_중, AI_제안 등 기존 상태 체계로 구분해줘.`;
+          const prompt = `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${(currentState.user?.roles || [currentState.user?.role]).filter(Boolean).join(", ") || "미정"}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘. 사용자가 말하지 않은 내용은 확정 사실로 만들지 말고 정보가 부족하면 미결 질문으로 분리해줘.`;
           window.LingoGenerateDocument?.("PRD", prompt, form.querySelector(".prd-interview-submit"));
         });
       });
@@ -2274,6 +2364,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     setText("[data-doc-version]", doc.version);
 
     const reviewCtaBtn = `<button class="button primary-btn" type="button" data-review-start style="margin-left:auto; padding:6px 14px; font-size:13px; border-radius:10px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><span>관점별 검토 시작하기</span><span aria-hidden="true">→</span></button>`;
+    const newPrdVersionBtn = doc.docType === "PRD"
+      ? `<button class="button ghost-btn" type="button" data-new-prd-version style="padding:6px 12px; font-size:13px; border-radius:10px;">새 PRD 버전 만들기</button>`
+      : "";
     const editStatusBadge = `
       <span class="status-pill doc-edit-badge" id="docSaveBadge" style="background:#eef8f2; color:#087443; font-size:12px; font-weight:600; display:inline-flex; align-items:center; gap:5px; transition:all 0.2s ease;">
         <span class="status-dot" style="background:#087443;"></span><span>문서를 클릭하면 바로 수정할 수 있어요.</span>
@@ -2356,6 +2449,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           <span class="status-pill" style="background:${docBg}; color:${docColor};"><span class="status-dot" style="background:${docColor};"></span>${docLabel}</span>
           ${editStatusBadge}
           <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
+            ${newPrdVersionBtn}
             ${reviewCtaBtn}
           </div>
         </div>
@@ -2392,6 +2486,9 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
     targets.forEach((body) => {
       body.innerHTML = markup;
+    });
+    $$('[data-new-prd-version]').forEach((button) => {
+      button.addEventListener("click", startNewPrdVersion);
     });
 
     // 실시간 자동 저장 인디케이터 제어 함수
