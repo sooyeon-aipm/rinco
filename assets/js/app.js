@@ -961,7 +961,10 @@
     const prd = getDocumentByType(workspace, "PRD");
     const feature = getDocumentByType(workspace, "기능정의서");
     const screenProposal = workspace.screenSpec?.proposal;
-    const hasPrd = hasPrdContent(prd);
+    // 새 PRD 버전 작성 중에는 현재 문서가 비어 있어도 기존 PRD가 보관되어 있으면
+    // 기능정의서·화면설계서 탭을 계속 사용할 수 있어야 한다.
+    const hasArchivedPrd = Array.isArray(workspace.prdVersions) && workspace.prdVersions.some(hasPrdContent);
+    const hasPrd = hasPrdContent(prd) || hasArchivedPrd;
     const hasFeature = hasActualDocumentContent(feature);
     const hasScreenSpec = Boolean(screenProposal?.screens?.length);
     return {
@@ -1096,8 +1099,8 @@
           : {
               ...prdDocument,
               docType: "PRD",
-              title: "PRD 생성",
-              version: "v1.0",
+              title: prdDocument.title || "PRD 생성",
+              version: prdDocument.version || "v1.0",
               status: "사전 질문 입력 중",
               markdownContent: "",
               renderedHtml: null,
