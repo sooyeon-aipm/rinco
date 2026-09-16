@@ -104,6 +104,20 @@
     return processedLines.join("");
   }
 
+  function extractAiAnswer(value, { streaming = false } = {}) {
+    const raw = String(value ?? "");
+    const trimmed = raw.trim();
+    const unfenced = trimmed.replace(/^```\s*json\s*/i, "").replace(/\s*```$/i, "").trim();
+    try {
+      const parsed = JSON.parse(unfenced);
+      if (parsed && typeof parsed === "object" && typeof parsed.answer === "string") return parsed.answer.trim();
+    } catch (_) {
+      // 일반 텍스트 또는 아직 완성되지 않은 스트림은 원문 fallback을 사용한다.
+    }
+    if (streaming && (/^```\s*json\b/i.test(trimmed) || /^\s*\{\s*["']?answer\b/i.test(trimmed))) return "";
+    return raw;
+  }
+
   window.selectChoiceOption = function (btn) {
     if (!btn) return;
     const parent = btn.closest("[data-choice-group]");
@@ -1473,17 +1487,19 @@
               ? { ...buildLocalProjectContext(s), screenSpec: currentScreenContext }
               : buildLocalProjectContext(s),
             onToken: (token) => {
-              if (!currentAiAnswer && aiBody) aiBody.innerHTML = "";
               currentAiAnswer += token;
-              if (aiBody) aiBody.innerHTML = renderMarkdownHTML(currentAiAnswer);
+              const answer = extractAiAnswer(currentAiAnswer, { streaming: true });
+              if (aiBody) aiBody.innerHTML = answer ? renderMarkdownHTML(answer) : "";
               scrollToBottom();
             },
             onDone: (event) => {
               homeConversationId = event.conversation_id || homeConversationId;
-              if (currentAiAnswer.trim()) {
+              const answer = extractAiAnswer(currentAiAnswer);
+              if (aiBody && answer) aiBody.innerHTML = renderMarkdownHTML(answer);
+              if (answer.trim()) {
                 homeConversationHistory.push(
                   { role: "user", body: userPrompt },
-                  { role: "assistant", body: currentAiAnswer }
+                  { role: "assistant", body: answer }
                 );
               }
               if (actionChips) appendActionChips(actionChips, userPrompt);
@@ -1496,12 +1512,14 @@
             prompt: userPrompt,
             systemPrompt: systemPrompt,
             onToken: (token) => {
-              if (!currentAiAnswer && aiBody) aiBody.innerHTML = "";
               currentAiAnswer += token;
-              if (aiBody) aiBody.innerHTML = renderMarkdownHTML(currentAiAnswer);
+              const answer = extractAiAnswer(currentAiAnswer, { streaming: true });
+              if (aiBody) aiBody.innerHTML = answer ? renderMarkdownHTML(answer) : "";
               scrollToBottom();
             },
             onDone: () => {
+              const answer = extractAiAnswer(currentAiAnswer);
+              if (aiBody && answer) aiBody.innerHTML = renderMarkdownHTML(answer);
               if (actionChips) appendActionChips(actionChips, userPrompt);
               scrollToBottom();
             },
@@ -4446,12 +4464,13 @@ ${currentPathStr}
               ? FUNC_SPEC_SYSTEM_PROMPT
               : "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항을 분석해서 명확히 답변해줘.",
             onToken: (token) => {
-              if (!fullText) aiChatElem.textContent = "";
               fullText += token;
-              aiChatElem.textContent = fullText;
+              aiChatElem.textContent = extractAiAnswer(fullText, { streaming: true });
               chatList.scrollTop = chatList.scrollHeight;
             },
             onDone: () => {
+              const answer = extractAiAnswer(fullText);
+              aiChatElem.textContent = answer;
               save((draft) => {
                 if (!draft.document.sections) draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
                 const reqs = draft.document.sections.requirements || (draft.document.sections.requirements = []);
@@ -4461,7 +4480,7 @@ ${currentPathStr}
                   id: newId,
                   sourceRequirementIds: [],
                   title: `AI 반영: ${text.slice(0, 20)}`,
-                  body: fullText || text,
+                  body: answer || text,
                   confirmed: true
                 });
                 draft.document.confirmedNotes.push(`[${newId}] AI 지시사항 반영: ${text}`);
