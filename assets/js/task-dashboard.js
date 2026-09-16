@@ -38,6 +38,11 @@
     return `<button type="button" class="button ghost-btn" data-task-review="${esc(task.id)}">${task.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>`;
   }
 
+  function statusSelect(task) {
+    const statuses = ["진행 중", "검토 필요", "완료"];
+    return `<select class="select" data-task-status="${esc(task.id)}" aria-label="${esc(task.title)} 상태 변경">${statuses.map(status => `<option value="${status}" ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select>`;
+  }
+
   function render() {
     const list = $("#taskList"), board = $("#taskBoard");
     if (!list || !board) return;
@@ -62,10 +67,20 @@
     list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>출처</th><th>담당자 / 직군</th><th>상태</th><th>최근 업데이트</th><th>Action</th></tr></thead><tbody>${tasks.map(t => `<tr>
       <td>${esc(t.title)}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
       <td>${esc([t.assignee?.name, t.assignee?.role].filter(Boolean).join(" · ") || "미지정")}</td>
-      <td><span class="status-pill">${esc(t.status)}</span></td><td>${esc(t.updated)}</td><td>${action(t)}</td>
+      <td><span class="status-pill">${esc(t.status)}</span><br>${statusSelect(t)}</td><td>${esc(t.updated)}</td><td>${action(t)}</td>
     </tr>`).join("") || '<tr><td colspan="6">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
     board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card"><h4>${esc(t.title)}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
     [list, board].forEach(container => container.querySelectorAll("[data-task-review]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.taskReview))));
+    [list, board].forEach(container => container.querySelectorAll("[data-task-status]").forEach(select => select.addEventListener("change", async event => {
+      const taskId = event.target.dataset.taskStatus;
+      const previous = (state().tasks || []).find(task => task.id === taskId)?.status || "진행 중";
+      try {
+        await window.LingoTaskSync.updateTaskStatus(taskId, event.target.value);
+      } catch (cause) {
+        event.target.value = previous;
+        alert(cause?.message || "업무 상태를 저장하지 못했습니다.");
+      }
+    })));
   }
 
   function showRecommendation(rec) {
@@ -122,10 +137,12 @@
       controls.forEach(control => { control.disabled = true; });
       message.textContent = "완료 리뷰를 저장하고 있어요...";
       try {
-        const updated = await window.LingoSupabase.completeTask(task.dbId || task.id, project, {
-          issues: [...form.querySelectorAll('input[name="issue"]:checked')].map(input => ISSUES[Number(input.value)]),
-          memo: form.elements.memo.value
-        });
+        const updated = window.LingoSupabase?.getUser?.()
+          ? await window.LingoSupabase.completeTask(task.dbId || task.id, project, {
+            issues: [...form.querySelectorAll('input[name="issue"]:checked')].map(input => ISSUES[Number(input.value)]),
+            memo: form.elements.memo.value
+          })
+          : await window.LingoTaskSync.updateTaskStatus(task.id, "완료");
         // Invalidate older list requests so stale responses cannot undo the saved status.
         ++requestVersion;
         loading = false;

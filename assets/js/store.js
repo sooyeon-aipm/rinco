@@ -238,26 +238,36 @@
     async upsertTask(taskData) {
       const store = window.LingoStore;
       const before = store.get();
+      const projectId = taskData.projectId || before.project?.id || "";
       const normalizedTitle = String(taskData.title || taskData.name || "").trim();
       const titleKey = normalizedTitle.toLocaleLowerCase("ko-KR").replace(/\s+/g, " ");
       const duplicate = (before.tasks || []).find((item) => {
         const existingTitle = String(item.title || item.name || "").trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, " ");
-        return item.id === taskData.id || (titleKey && existingTitle === titleKey);
+        return item.projectId === projectId && (item.id === taskData.id || (titleKey && existingTitle === titleKey));
       });
       if (duplicate) return { created: false, duplicate: true, task: duplicate, persisted: true };
+
+      const isCompleted = Boolean(taskData.isCompleted) || taskData.status === "완료";
+      const activeCount = (before.tasks || []).filter((item) =>
+        item.projectId === projectId && item.status !== "완료" && !item.isCompleted
+      ).length;
+      if (!isCompleted && activeCount >= 5) {
+        throw new Error("진행 중인 업무가 많아요. 기존 업무를 완료한 후 새 업무를 추가해주세요.");
+      }
 
       const assigneeName = taskData.assignee?.name || before.user?.name || "담당자";
       const assigneeRole = taskData.assignee?.role || before.user?.role || "";
       const normalizedTask = {
         ...taskData,
         id: taskData.id || crypto.randomUUID(),
+        projectId,
         title: normalizedTitle,
         name: normalizedTitle,
         background: taskData.background || taskData.description || "",
         owner: taskData.owner || [assigneeName, assigneeRole].filter(Boolean).join(" · "),
         updated: taskData.updated || "방금 전",
         status: taskData.status || "진행 중",
-        isCompleted: Boolean(taskData.isCompleted),
+        isCompleted,
         originType: taskData.originType || "manual",
         sortOrder: Number(taskData.sortOrder ?? (before.tasks || []).length)
       };
@@ -274,6 +284,22 @@
       }
       window.dispatchEvent(new CustomEvent("rinco:tasks-changed"));
       return { created: true, duplicate: false, task: normalizedTask, persisted: Boolean(window.LingoSupabase?.getUser?.()) };
+    },
+
+    async updateTaskStatus(taskId, status) {
+      const store = window.LingoStore;
+      const current = store.get();
+      const task = (current.tasks || []).find((item) => item.id === taskId);
+      if (!task) throw new Error("업무를 찾을 수 없습니다.");
+      const updatedTask = { ...task, status, isCompleted: status === "완료", updated: "방금 전" };
+      const next = structuredClone(current);
+      next.tasks = (next.tasks || []).map((item) => item.id === taskId ? updatedTask : item);
+      if (window.LingoSupabase?.getUser?.()) await window.LingoSupabase.saveTask(updatedTask, next);
+      store.update((draft) => {
+        draft.tasks = (draft.tasks || []).map((item) => item.id === taskId ? updatedTask : item);
+      });
+      window.dispatchEvent(new CustomEvent("rinco:tasks-changed"));
+      return updatedTask;
     },
 
     async updateTaskStatusByDocument(documentId, fromStatus, toStatus) {

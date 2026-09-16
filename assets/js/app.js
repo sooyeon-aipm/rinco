@@ -389,7 +389,7 @@
         </tr>
       `;
     } else {
-      tbody.innerHTML = filtered.slice(0, 5).map(t => {
+      tbody.innerHTML = filtered.map(t => {
         const statusClass = t.status === "진행 중" ? "doing" : (t.status === "검토 필요" ? "review" : "done");
         const avatarClass = t.assignee === "김" ? "avatar-kim" : (t.assignee === "이" ? "avatar-lee" : "avatar-park");
 
@@ -550,7 +550,7 @@
             return;
           }
         } catch (error) {
-          alert("업무를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+          alert(error?.message || "업무를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
           return;
         }
 
@@ -4918,7 +4918,8 @@ ${currentPathStr}
 
   function isTaskRegistered(title, tasks = state().tasks || []) {
     const key = taskTitleKey(title);
-    return Boolean(key) && tasks.some((task) => taskTitleKey(task.title || task.name) === key);
+    const projectId = state().project?.id || "";
+    return Boolean(key) && tasks.some((task) => task.projectId === projectId && taskTitleKey(task.title || task.name) === key);
   }
 
   function conciseText(value, limit) {
@@ -5014,7 +5015,7 @@ ${currentPathStr}
 
   function filteredTasks() {
     const s = state();
-    let tasks = [...(s.tasks || [])];
+    let tasks = [...(s.tasks || [])].filter((task) => task.projectId === s.project?.id);
     const filter = $("#taskFilter")?.value || "전체";
     const scope = $("#taskScope")?.value || "전체";
     if (filter !== "전체") tasks = tasks.filter((task) => task.status === filter);
@@ -5085,7 +5086,6 @@ ${currentPathStr}
           const primaryRole = s.user?.role || userRoles(s)[0] || "";
           const priorityMap = { high: "높음", medium: "보통", low: "낮음" };
           try {
-            if (!window.LingoSupabase?.getUser?.()) throw new Error("로그인 후 업무를 저장할 수 있습니다.");
             await window.LingoTaskSync.upsertTask({
               id: crypto.randomUUID(),
               projectId: s.project?.id || "",
@@ -5106,6 +5106,7 @@ ${currentPathStr}
             });
           } catch (error) {
             nextActionAddErrors.add(key);
+            if (error?.message) alert(error.message);
             console.error("[Next Action Task Save]", { message: error.message });
           } finally {
             nextActionAdding.delete(key);
@@ -5118,7 +5119,7 @@ ${currentPathStr}
 
   function taskRow(task) {
     const title = task.title || task.name || "";
-    return `<tr><td><span class="status-pill"><span class="status-dot"></span>${escapeHTML(task.status || "")}</span></td><td><strong>${escapeHTML(title)}</strong></td><td>${escapeHTML(task.background || "")}</td><td>${escapeHTML(task.owner || "")}</td><td>${escapeHTML(task.updated || "")}</td><td><select class="select" data-status-change="${escapeHTML(task.id || "")}" aria-label="${escapeHTML(title)} 상태 변경">${["진행 중", "확인 대기", "완료", "전달 완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
+    return `<tr><td><span class="status-pill"><span class="status-dot"></span>${escapeHTML(task.status || "")}</span></td><td><strong>${escapeHTML(title)}</strong></td><td>${escapeHTML(task.background || "")}</td><td>${escapeHTML(task.owner || "")}</td><td>${escapeHTML(task.updated || "")}</td><td><select class="select" data-status-change="${escapeHTML(task.id || "")}" aria-label="${escapeHTML(title)} 상태 변경">${["진행 중", "검토 필요", "완료"].map((status) => `<option ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select></td></tr>`;
   }
 
   // ========================================================
