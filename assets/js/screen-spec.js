@@ -378,11 +378,15 @@
   }
 
   function renderDocumentNavigation() {
-    const host = document.querySelector("#view-document-draft > .content");
-    if (!host) return;
-    let nav = host.querySelector(".ss-document-steps");
-    if (!nav) { nav = element("nav", "", "ss-document-steps"); host.prepend(nav); }
-    fillNavigation(nav, typeOf(window.LingoStore.get().document));
+    const hosts = [
+      document.querySelector("#view-document-draft > .content"),
+      document.querySelector("#view-role-review > .content")
+    ].filter(Boolean);
+    hosts.forEach((host) => {
+      let nav = host.querySelector(".ss-document-steps");
+      if (!nav) { nav = element("nav", "", "ss-document-steps"); host.prepend(nav); }
+      fillNavigation(nav, typeOf(window.LingoStore.get().document));
+    });
   }
 
   function flowState(state) {
@@ -428,6 +432,11 @@
   function requestGenerationEntry(type) {
     const state = window.LingoStore.get();
     const flow = flowState(state);
+    if (type === "PRD") {
+      if (flow.prd.exists) openDocument("PRD");
+      else window.navigate("document-draft");
+      return;
+    }
     const step = type === "기능정의서" ? flow.feature : flow.screen;
     if (type === "화면설계서" && !step.available && flow.prd.exists && !flow.feature.exists) {
       state.documentFlow = { ...(state.documentFlow || {}), pendingTarget: "screen-spec" };
