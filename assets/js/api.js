@@ -57,6 +57,8 @@
 
   async function callChatStream({ prompt, model = DEFAULT_MODEL, systemPrompt = "", onToken, onDone, onError }) {
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n[사용자 요청]\n${prompt}` : prompt;
+    let receivedToken = false;
+    let receivedDone = false;
 
     try {
       const accessToken = await window.LingoSupabase?.getAccessToken?.();
@@ -94,10 +96,12 @@
           const rawJson = trimmed.substring(6).trim();
           try {
             const event = JSON.parse(rawJson);
-            if (event.type === "text" && onToken) {
-              onToken(event.text);
-            } else if (event.type === "done" && onDone) {
-              onDone(event.token_usage);
+            if (event.type === "text") {
+              receivedToken = true;
+              onToken?.(event.text);
+            } else if (event.type === "done") {
+              receivedDone = true;
+              onDone?.(event.token_usage);
             } else if (event.type === "error") {
               streamError = new Error(event.message || "AI 응답 생성에 실패했습니다.");
               streamError.status = Number.isInteger(event.status) ? event.status : 502;
@@ -111,6 +115,11 @@
       if (streamError) throw streamError;
     } catch (error) {
       console.warn("[Potens AI Stream Failed, falling back to /api/chat]", error);
+      if (receivedToken || receivedDone) {
+        if (onError) onError(error);
+        else throw error;
+        return;
+      }
       try {
         // Fallback to /api/chat if streaming encounters a browser-level issue
         const fallbackData = await callChat({ prompt, model, systemPrompt });
