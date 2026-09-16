@@ -24,15 +24,16 @@ async function callFeatureAI({ prompt, model, apiKey, stream, onStreamEvent }) {
   return { message, tokenUsage: result.tokenUsage };
 }
 
-function createPerfRequestId(value) {
+function createPerfRequestId(value, type) {
   const supplied = String(value || "").trim();
   if (/^[a-zA-Z0-9_-]{1,80}$/.test(supplied)) return supplied;
-  return `prd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const prefix = String(type || "feature").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 30) || "feature";
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function perfLog(perf, stage, details = {}) {
   if (!perf) return;
-  console.log(`[AI PERF][prd][${perf.requestId}] ${stage}`, details);
+  console.log(`[AI PERF][${perf.type}][${perf.requestId}] ${stage}`, details);
 }
 
 function perfElapsed(perf, timestamp = Date.now()) {
@@ -44,6 +45,27 @@ function structuredOutputFailureDetails(error) {
     errorType: error.code || "unknown",
     validationErrors: Array.isArray(error.validationErrors) ? error.validationErrors.slice(0, 10) : []
   };
+}
+
+function numericTokenUsage(tokenUsage) {
+  if (!tokenUsage || typeof tokenUsage !== "object") return null;
+  const result = {};
+  Object.entries(tokenUsage).forEach(([key, value]) => {
+    if (typeof value === "number" && Number.isFinite(value)) result[key] = value;
+  });
+  return Object.keys(result).length ? result : null;
+}
+
+function mergeTokenUsage(...usages) {
+  const merged = {};
+  usages.forEach((usage) => {
+    const numeric = numericTokenUsage(usage);
+    if (!numeric) return;
+    Object.entries(numeric).forEach(([key, value]) => {
+      merged[key] = (merged[key] || 0) + value;
+    });
+  });
+  return Object.keys(merged).length ? merged : null;
 }
 
 async function resolveProjectContext({ body, user, authorization, config }) {
@@ -77,8 +99,14 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     userInput,
     includeOutputSchema: true
   });
-  const isPrd = body.documentType === "prd";
-  const perf = isPrd ? { requestId: createPerfRequestId(diagnosticRequestId), startedAt: Date.now(), firstChunkAt: null, chunkCount: 0 } : null;
+  const perfType = request.documentType || request.featureKey || "feature";
+  const perf = {
+    type: perfType,
+    requestId: createPerfRequestId(diagnosticRequestId, perfType),
+    startedAt: Date.now(),
+    firstChunkAt: null,
+    chunkCount: 0
+  };
   const model = String(body.model || "claude-4-6-sonnet");
   const stream = body.documentType === "screen_spec" || body.documentType === "prd" || body.documentType === "feature_spec";
   perfLog(perf, "request_start", {
@@ -118,12 +146,19 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     firstChunkMs: perf?.firstChunkAt ? perf.firstChunkAt - perf.startedAt : null,
     textChunkCount: perf?.chunkCount || 0,
     outputChars: String(result.message || "").length,
+    tokenUsage: numericTokenUsage(result.tokenUsage),
     httpStatus: "unavailable_on_success"
   });
+  let totalTokenUsage = numericTokenUsage(result.tokenUsage);
 
   try {
     const data = parseStructuredOutput(result.message, request.outputSchema);
     perfLog(perf, "initial_parse_and_validation_success", { elapsedMs: perfElapsed(perf) });
+    perfLog(perf, "request_complete", {
+      elapsedMs: perfElapsed(perf),
+      retried: false,
+      tokenUsage: totalTokenUsage
+    });
     return {
       featureKey: request.featureKey,
       data,
@@ -163,11 +198,18 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
       endpoint: "/api/chat",
       elapsedMs: Date.now() - retryStartedAt,
       outputChars: String(result.message || "").length,
+      tokenUsage: numericTokenUsage(result.tokenUsage),
       httpStatus: "unavailable_on_success"
     });
+    totalTokenUsage = mergeTokenUsage(totalTokenUsage, result.tokenUsage);
     try {
       const data = parseStructuredOutput(result.message, request.outputSchema);
       perfLog(perf, "retry_parse_and_validation_success", { elapsedMs: Date.now() - retryStartedAt });
+      perfLog(perf, "request_complete", {
+        elapsedMs: perfElapsed(perf),
+        retried: true,
+        tokenUsage: totalTokenUsage
+      });
       return {
         featureKey: request.featureKey,
         data,
