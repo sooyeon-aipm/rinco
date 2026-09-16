@@ -126,7 +126,16 @@
       // Authenticated users only: keep the browser cache responsive, then sync the full workspace.
       if (window.LingoSupabase) {
         window.LingoSupabase.autoSaveDebounced("storeSync", () => {
-          window.LingoSupabase.syncState(load()).catch((error) => {
+          const syncState = load();
+          window.LingoSupabase.syncState(syncState).catch((error) => {
+            window.dispatchEvent(new CustomEvent("rinco:workspace-sync-failed", {
+              detail: {
+                projectId: syncState.project?.id || "",
+                documentType: syncState.document?.docType === "PRD" ? "prd" : "feature_spec",
+                errorCode: error?.code || "unknown",
+                status: error?.status || null
+              }
+            }));
             console.warn("[Supabase sync] 저장에 실패했습니다.", error);
           });
         }, 1000);
@@ -255,8 +264,8 @@
         throw new Error("진행 중인 업무가 많아요. 기존 업무를 완료한 후 새 업무를 추가해주세요.");
       }
 
-      const assigneeName = taskData.assignee?.name || before.user?.name || "담당자";
-      const assigneeRole = taskData.assignee?.role || before.user?.role || "";
+      const assigneeName = taskData.assigneeName ?? taskData.assignee?.name ?? before.user?.name ?? "담당자";
+      const assigneeRole = taskData.assigneeRole ?? taskData.assignee?.role ?? before.user?.role ?? "";
       const normalizedTask = {
         ...taskData,
         id: taskData.id || crypto.randomUUID(),
@@ -264,6 +273,8 @@
         title: normalizedTitle,
         name: normalizedTitle,
         background: taskData.background || taskData.description || "",
+        assigneeName: taskData.assigneeName ?? assigneeName,
+        assigneeRole: taskData.assigneeRole ?? assigneeRole,
         owner: taskData.owner || [assigneeName, assigneeRole].filter(Boolean).join(" · "),
         updated: taskData.updated || "방금 전",
         status: taskData.status || "진행 중",

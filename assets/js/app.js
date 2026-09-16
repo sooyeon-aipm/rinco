@@ -3,6 +3,103 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = () => window.LingoStore.get();
   const save = (mutator) => window.LingoStore.update(mutator);
+  const PRD_INTAKE_UT_PREFIX = "rinco.ut.prd-intake-start:";
+  let activeReviewSession = null;
+  const pendingDocumentGenerations = new Map();
+  const settledDocumentGenerationAttempts = new Set();
+  let pendingPrdIntakeAttemptId = "";
+
+  function trackUtEvent(eventName, options = {}) {
+    const projectId = options.projectId || state().project?.id || "";
+    if (!window.LingoSupabase?.trackUtEvent || !projectId) return;
+    void window.LingoSupabase.trackUtEvent({
+      eventName,
+      projectId,
+      documentId: options.documentId || null,
+      attemptId: options.attemptId || null,
+      metadata: options.metadata || {}
+    });
+  }
+
+  function finishPendingDocumentGeneration(detail, failed = false) {
+    for (const [attemptId, pending] of pendingDocumentGenerations) {
+      if (pending.projectId !== detail?.projectId || pending.documentType !== detail?.documentType) continue;
+      pendingDocumentGenerations.delete(attemptId);
+      settledDocumentGenerationAttempts.add(attemptId);
+      setTimeout(() => settledDocumentGenerationAttempts.delete(attemptId), 60_000);
+      trackUtEvent(failed ? "document_generation_failed" : "document_generation_completed", {
+        projectId: pending.projectId,
+        documentId: detail?.documentId || null,
+        attemptId,
+        metadata: failed
+          ? {
+            document_type: pending.documentType,
+            duration_ms: Math.round(performance.now() - pending.startedAt),
+            failure_stage: "save",
+            error_type: String(detail?.errorCode || "unknown").slice(0, 64),
+            http_status: Number(detail?.status) || null
+          }
+          : {
+            document_type: pending.documentType,
+            duration_ms: Math.round(performance.now() - pending.startedAt)
+          }
+      });
+    }
+  }
+
+  window.addEventListener("rinco:workspace-synced", (event) => finishPendingDocumentGeneration(event.detail));
+  window.addEventListener("rinco:workspace-sync-failed", (event) => finishPendingDocumentGeneration(event.detail, true));
+
+  function getPrdIntakeStartedAt(projectId) {
+    try {
+      return Number(sessionStorage.getItem(`${PRD_INTAKE_UT_PREFIX}${projectId}`)) || 0;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  function trackPrdIntakeOpened() {
+    const projectId = state().project?.id || "";
+    if (!projectId || getPrdIntakeStartedAt(projectId)) return;
+    try {
+      sessionStorage.setItem(`${PRD_INTAKE_UT_PREFIX}${projectId}`, String(Date.now()));
+    } catch (error) {
+      return;
+    }
+    trackUtEvent("prd_intake_opened", { projectId });
+  }
+
+  function syncReviewSession(route, currentState) {
+    const isReviewRoute = route === "role-review" || route === "screen-spec-review";
+    const documentType = route === "screen-spec-review" ? "screen_spec" : (currentState.document?.docType || "PRD");
+    const documentId = route === "screen-spec-review" ? null : currentState.document?.id || null;
+    const key = isReviewRoute ? `${route}:${documentId || currentState.project?.id || ""}` : "";
+
+    if (activeReviewSession && activeReviewSession.key !== key) {
+      trackUtEvent("review_session_ended", {
+        projectId: activeReviewSession.projectId,
+        documentId: activeReviewSession.documentId,
+        metadata: {
+          document_type: activeReviewSession.documentType,
+          review_session_id: activeReviewSession.id,
+          duration_ms: Math.max(0, Date.now() - activeReviewSession.startedAt)
+        }
+      });
+      activeReviewSession = null;
+    }
+
+    if (isReviewRoute && !activeReviewSession && currentState.project?.id) {
+      activeReviewSession = {
+        id: crypto.randomUUID(), key, projectId: currentState.project.id,
+        documentId, documentType, startedAt: Date.now()
+      };
+      trackUtEvent("review_session_started", {
+        projectId: activeReviewSession.projectId,
+        documentId: activeReviewSession.documentId,
+        metadata: { document_type: documentType, review_session_id: activeReviewSession.id }
+      });
+    }
+  }
 
   function setText(selector, text) {
     const nodes = $$(selector);
@@ -209,6 +306,8 @@
       return;
     }
 
+    syncReviewSession(route, s);
+
     // Set body route attribute
     const navigationRoute = route === "screen-spec" ? "document-draft" : route === "screen-spec-review" ? "role-review" : route;
     document.body.dataset.route = navigationRoute;
@@ -326,6 +425,7 @@
 
   let currentHomeStatusFilter = "전체";
   let currentHomeAssigneeFilter = "전체";
+  const taskOriginLabels = { manual: "직접 추가", ai_recommendation: "AI 추천", prd_derivation: "문서 기반", review_action: "직무 검토" };
 
   window.selectHomeStatusFilter = function(btn) {
     if (!btn) return;
@@ -357,19 +457,16 @@
     // Store tasks normalized
     if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
       s.tasks.filter(t => t.projectId === s.project?.id).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).forEach((t, idx) => {
-        const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.owner || "미지정");
-        const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "현재 프로젝트");
-        const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
+        const assigneeName = t.assigneeName || t.assignee?.name || "미지정";
 
         allTasks.push({
           id: t.id || `store-task-${idx}`,
           title: t.title || t.name || "새 작업",
-          source: sourceName,
-          sourceColor: sourceColor,
-          assignee: initial,
+          originType: t.originType || "manual",
+          assignee: assigneeName,
           status: t.status || (t.isCompleted ? "완료" : "진행 중"),
           dueDate: t.dueDate || "—",
-          checked: !!t.isCompleted || t.status === "완료"
+          dueDate: t.dueDate || "—"
         });
       });
     }
@@ -391,34 +488,43 @@
     } else {
       tbody.innerHTML = filtered.map(t => {
         const statusClass = t.status === "진행 중" ? "doing" : (t.status === "검토 필요" ? "review" : "done");
-        const avatarClass = t.assignee === "김" ? "avatar-kim" : (t.assignee === "이" ? "avatar-lee" : "avatar-park");
-
         return `
           <tr data-task-id="${t.id}">
-            <td style="text-align:center;">
-              <span class="notion-check-circle ${t.checked ? 'checked' : ''}" onclick="window.toggleHomeTaskCheck('${t.id}')"></span>
-            </td>
-            <td style="font-weight:600; color:#0F172A; ${t.checked ? 'text-decoration:line-through; color:#94A3B8;' : ''}">${escapeHTML(t.title)}</td>
+            <td style="font-weight:600; color:#0F172A;">${escapeHTML(t.title)}</td>
             <td>
-              <span class="source-tag-badge ${t.sourceColor}">
+              <span class="source-tag-badge green">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                 </svg>
-                ${escapeHTML(t.source)}
+                ${escapeHTML(taskOriginLabels[t.originType] || "직접 추가")}
               </span>
             </td>
+            <td>${escapeHTML(t.assignee)}</td>
             <td>
-              <span class="avatar-circle ${avatarClass}">${escapeHTML(t.assignee)}</span>
-            </td>
-            <td>
-              <span class="status-pill-badge ${statusClass}">${escapeHTML(t.status)}</span>
+              <span class="status-pill-badge ${statusClass}">${escapeHTML(t.status)}</span><br>
+              <select class="select" data-home-task-status="${escapeHTML(t.id)}" aria-label="${escapeHTML(t.title)} 상태 변경">
+                ${["진행 중", "검토 필요", "완료"].map(status => `<option value="${status}" ${status === t.status ? "selected" : ""}>${status}</option>`).join("")}
+              </select>
+              <button type="button" class="button ghost-btn" data-home-task-review="${escapeHTML(t.id)}">${t.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>
             </td>
             <td style="color:#64748B; font-weight:500;">${escapeHTML(t.dueDate)}</td>
-            <td style="text-align:center; color:#94A3B8; cursor:pointer;">⋮</td>
           </tr>
         `;
       }).join("");
     }
+
+    tbody.querySelectorAll("[data-home-task-status]").forEach((select) => select.addEventListener("change", async (event) => {
+      const task = s.tasks.find(item => item.id === event.target.dataset.homeTaskStatus);
+      if (!task) return;
+      try {
+        await window.LingoTaskSync.updateTaskStatus(task.id, event.target.value);
+        renderProjectHome();
+      } catch (error) {
+        event.target.value = task.status;
+        alert(error?.message || "업무 상태를 저장하지 못했습니다.");
+      }
+    }));
+    tbody.querySelectorAll("[data-home-task-review]").forEach((button) => button.addEventListener("click", () => window.LingoTaskDashboard?.openReview(button.dataset.homeTaskReview)));
 
     // Assignee Filter Select Change Event
     const assigneeSelect = document.getElementById("homeAssigneeFilter");
@@ -497,9 +603,8 @@
           return;
         }
 
-        const sourceName = document.getElementById("newTaskSource")?.value || state().project?.name || "현재 프로젝트";
         const currentUserName = state().user?.name || "담당자";
-        const assigneeInitial = document.getElementById("newTaskAssignee")?.value || currentUserName.slice(0, 1);
+        const assigneeName = document.getElementById("newTaskAssignee")?.value?.trim() || currentUserName;
         const dueDateRaw = document.getElementById("newTaskDueDate")?.value;
         const statusVal = document.getElementById("newTaskStatus")?.value || "진행 중";
         const background = document.getElementById("newTaskBackground")?.value?.trim() || "";
@@ -512,7 +617,7 @@
           }
         }
 
-        const initialRoleMap = { "김": "기획자", "이": "디자이너", "박": "개발자", "최": "QA" };
+        const assigneeRole = state().user?.role || "담당자";
 
         const newTask = {
           id: crypto.randomUUID(),
@@ -525,20 +630,10 @@
           dueDate: formattedDueDate,
           dueDateIso: dueDateRaw || "",
           priority: "보통",
-          source: {
-            id: "manual-src",
-            name: sourceName,
-            type: "project",
-            themeColor: sourceName.includes("모바일") ? "purple" : "green"
-          },
-          assignee: {
-            id: `u-${assigneeInitial}`,
-            name: `${assigneeInitial}담당자`,
-            initial: assigneeInitial,
-            avatarColor: assigneeInitial === "김" ? "#10B981" : (assigneeInitial === "이" ? "#8B5CF6" : "#3B82F6"),
-            role: initialRoleMap[assigneeInitial] || "담당자"
-          },
-          owner: `${assigneeInitial}담당자 · ${initialRoleMap[assigneeInitial] || "담당자"}`,
+          assigneeName,
+          assigneeRole,
+          assignee: { id: null, name: assigneeName, role: assigneeRole },
+          owner: `${assigneeName} · ${assigneeRole}`,
           originType: "manual",
           sortOrder: 0
         };
@@ -1243,6 +1338,9 @@
         btnElement.textContent = `✨ ${docType} 생성 중...`;
       }
       let loadingMessageTimer = null;
+      let generationAttemptId = "";
+      let generationStartedAt = 0;
+      let generationDocumentType = "";
       try {
         const s = state();
 
@@ -1268,6 +1366,17 @@
         }
 
         const documentType = docType === "PRD" ? "prd" : (docType === "디자인요청서" ? "screen_spec" : "feature_spec");
+        generationAttemptId = docType === "PRD" && pendingPrdIntakeAttemptId
+          ? pendingPrdIntakeAttemptId
+          : crypto.randomUUID();
+        pendingPrdIntakeAttemptId = "";
+        generationStartedAt = performance.now();
+        generationDocumentType = documentType;
+        trackUtEvent("document_generation_started", {
+          projectId: s.project.id || "",
+          attemptId: generationAttemptId,
+          metadata: { document_type: documentType }
+        });
         const result = await window.LingoAPI.callFeature({
           featureKey: "document_create",
           projectId: s.project.id || "",
@@ -1282,6 +1391,11 @@
           });
           console.info(`[AI PERF][prd][${prdDiagnosticRequestId}] save_start`);
         }
+        pendingDocumentGenerations.set(generationAttemptId, {
+          projectId: s.project.id || "",
+          documentType: generationDocumentType,
+          startedAt: generationStartedAt
+        });
         await saveGeneratedDocument(docType, result.data);
         if (prdDiagnosticRequestId) {
           console.info(`[AI PERF][prd][${prdDiagnosticRequestId}] save_success`, {
@@ -1290,6 +1404,20 @@
           });
         }
       } catch (error) {
+        if (generationAttemptId && !settledDocumentGenerationAttempts.has(generationAttemptId)) {
+          pendingDocumentGenerations.delete(generationAttemptId);
+          trackUtEvent("document_generation_failed", {
+            projectId: state().project?.id || "",
+            attemptId: generationAttemptId,
+            metadata: {
+              document_type: generationDocumentType,
+              duration_ms: Math.round(performance.now() - generationStartedAt),
+              failure_stage: error?.stage || "unknown",
+              error_type: String(error?.code || "unknown").slice(0, 64),
+              http_status: Number(error?.status) || null
+            }
+          });
+        }
         if (prdDiagnosticRequestId) {
           console.info(`[AI PERF][prd][${prdDiagnosticRequestId}] client_generation_or_save_failed`, {
             elapsedMs: Math.round(performance.now() - prdGenerationStartedAt),
@@ -2240,6 +2368,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const requestedPrdView = doc.prdInterview?.view;
     const prdView = isGenerating ? "generating" : (hasPRD && requestedPrdView !== "intake" ? "draft" : "intake");
     const isPrdIntake = doc.docType === "PRD" && prdView === "intake";
+    if (isPrdIntake) trackPrdIntakeOpened();
     const hasDocument = Boolean(doc.title && (doc.markdownContent || doc.sections?.overview));
     const isCompleted = hasDocument && !isPrdIntake && !isGenerating && doc.status !== "초안 작성 중";
     const interview = doc.prdInterview || {};
@@ -2366,6 +2495,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const formData = new FormData(form);
           const answers = Object.fromEntries(PRD_INTAKE_QUESTIONS.map((question) => [question.id, String(formData.get(question.id) || "").trim()]));
           if (Object.values(answers).some((answer) => !answer)) return;
+          const projectId = state().project?.id || "";
+          const startedAt = getPrdIntakeStartedAt(projectId);
+          pendingPrdIntakeAttemptId = crypto.randomUUID();
+          trackUtEvent("prd_intake_submitted", {
+            projectId,
+            attemptId: pendingPrdIntakeAttemptId,
+            metadata: {
+              duration_ms: startedAt ? Math.max(0, Date.now() - startedAt) : 0,
+              answered_count: PRD_INTAKE_QUESTIONS.length
+            }
+          });
           save((draft) => {
             draft.document.prdInterview = { ...draft.document.prdInterview, answers };
           });
@@ -4902,6 +5042,8 @@ ${currentPathStr}
   let nextActionLoading = false;
   let nextActionError = "";
   let nextActionEmptyReason = "";
+  let nextActionBatchId = "";
+  const shownRecommendationBatches = new Set();
   const nextActionAdding = new Set();
   const nextActionAddErrors = new Set();
 
@@ -4988,6 +5130,7 @@ ${currentPathStr}
             evidence: String(source.evidence || "")
           }))
         }));
+      nextActionBatchId = aiTaskRecommendations.length ? crypto.randomUUID() : "";
       nextActionEmptyReason = aiTaskRecommendations.length
         ? ""
         : conciseText(result.data.emptyReason || "현재 담당 직군과 프로젝트 상태에서 추천할 새 업무가 없습니다.", 220);
@@ -5066,6 +5209,17 @@ ${currentPathStr}
         `;
       }).join("");
 
+      if (nextActionBatchId && !shownRecommendationBatches.has(nextActionBatchId)) {
+        shownRecommendationBatches.add(nextActionBatchId);
+        trackUtEvent("recommendation_shown", {
+          projectId: state().project?.id || "",
+          metadata: {
+            recommendation_count: recommendations.length,
+            recommendation_batch_id: nextActionBatchId
+          }
+        });
+      }
+
       $$("[data-rec-detail]").forEach(card => {
         const open = () => window.LingoTaskDashboard?.showRecommendation(recommendations[card.dataset.recDetail]);
         card.addEventListener("click", event => { if (!event.target.closest("button")) open(); });
@@ -5083,7 +5237,6 @@ ${currentPathStr}
           nextActionAddErrors.delete(key);
           renderTasks();
           const s = state();
-          const primaryRole = s.user?.role || userRoles(s)[0] || "";
           const priorityMap = { high: "높음", medium: "보통", low: "낮음" };
           try {
             await window.LingoTaskSync.upsertTask({
@@ -5100,8 +5253,10 @@ ${currentPathStr}
               originType: "ai_recommendation",
               recommendationRole: rec.role,
               recommendationSources: rec.sources,
-              assignee: { name: s.user?.name || "담당자", role: primaryRole },
-              owner: [s.user?.name || "담당자", primaryRole].filter(Boolean).join(" · "),
+              assigneeName: "",
+              assigneeRole: rec.role,
+              assignee: { id: null, name: "", role: rec.role },
+              owner: rec.role || "미지정",
               updated: "방금 전"
             });
           } catch (error) {

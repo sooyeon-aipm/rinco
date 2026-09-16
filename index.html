@@ -575,17 +575,11 @@
                   <table class="notion-task-table">
                     <thead>
                       <tr>
-                        <th style="width:44px; text-align:center;">
-                          <span class="sr-only">완료</span>
-                        </th>
                         <th style="text-align:left;">업무명</th>
-                        <th style="text-align:left;">출처</th>
+                        <th style="text-align:left;">생성 경로</th>
                         <th style="text-align:left;">담당자</th>
                         <th style="text-align:left;">상태</th>
                         <th style="text-align:left;">마감일</th>
-                        <th style="width:44px; text-align:center;">
-                          <span class="sr-only">더보기</span>
-                        </th>
                       </tr>
                     </thead>
                     <tbody id="homeTaskTableBody">
@@ -719,7 +713,7 @@
               <div class="recommendations-grid task-recommendations-grid" id="aiTaskRecommendations" aria-live="polite"></div>
             </section>
             <section class="project-summary glass-panel task-database-panel" aria-labelledby="taskDatabaseTitle">
-              <h2 id="taskDatabaseTitle">프로젝트 업무 목록</h2>
+              <h2 id="taskDatabaseTitle">작업 현황</h2>
               <p id="taskDatabaseStatus" class="help" role="status"></p>
               <div id="taskList"></div>
               <div id="taskBoard" class="hidden"></div>
@@ -790,16 +784,12 @@
 
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:14px;">
         <div class="field">
-          <label class="label" for="newTaskSource" style="font-size:13px; font-weight:600; color:#334155;">출처 / 프로젝트</label>
-          <select id="newTaskSource" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
-            <option value="">현재 프로젝트</option>
-          </select>
+          <label class="label" for="newTaskOrigin" style="font-size:13px; font-weight:600; color:#334155;">생성 경로</label>
+          <input id="newTaskOrigin" value="직접 추가" readonly style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; color:#64748B;">
         </div>
         <div class="field">
           <label class="label" for="newTaskAssignee" style="font-size:13px; font-weight:600; color:#334155;">담당자</label>
-          <select id="newTaskAssignee" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
-            <option value="">현재 사용자</option>
-          </select>
+          <input id="newTaskAssignee" placeholder="이름 또는 팀명을 입력하세요" style="font-size:13.5px; padding:9px 12px; width:100%; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;">
         </div>
       </div>
 

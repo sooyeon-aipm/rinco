@@ -319,8 +319,23 @@
   async function generateScreen(screenId, identities, statusNode, generateButton, followUp = "", promptInput = null) {
     generateButton.disabled = true;
     statusNode.textContent = followUp ? "현재 화면 문맥으로 AI가 요청을 반영하고 있습니다..." : "선택한 화면 1개를 AI가 생성하고 있습니다...";
+    const generationAttemptId = crypto.randomUUID();
+    const generationStartedAt = performance.now();
+    let projectId = "";
+    let generationTrackingStarted = false;
+    let generationTrackingFinished = false;
+    const trackUtEvent = (eventName, metadata) => {
+      if (!window.LingoSupabase?.trackUtEvent || !projectId) return;
+      void window.LingoSupabase.trackUtEvent({
+        eventName,
+        projectId,
+        attemptId: generationAttemptId,
+        metadata
+      });
+    };
     try {
       const state = window.LingoStore.get();
+      projectId = state.project?.id || "";
       const currentIdentities = await Promise.all(types.map(type => identity(state, type)));
       const proposal = state.screenSpec?.proposal;
       const selected = proposal?.screens?.find(screen => screen.id === screenId && screen.included);
@@ -328,6 +343,8 @@
           !types.every((_, index) => matches(identities[index], currentIdentities[index]))) {
         throw new Error("확정 목록이나 입력 문서가 변경되었습니다. 현재 상태를 다시 확인해 주세요.");
       }
+      generationTrackingStarted = true;
+      trackUtEvent("document_generation_started", { document_type: "screen_spec" });
       const result = await window.LingoAPI.callFeature({
         featureKey: "document_create",
         documentType: "screen_spec",
@@ -365,12 +382,37 @@
         saveError = error;
         console.warn("[Screen spec sync] 저장에 실패했습니다.", error);
       }
+      if (saveError) {
+        trackUtEvent("document_generation_failed", {
+          document_type: "screen_spec",
+          duration_ms: Math.round(performance.now() - generationStartedAt),
+          failure_stage: "save",
+          error_type: String(saveError?.code || "unknown").slice(0, 64),
+          http_status: Number(saveError?.status) || null
+        });
+        generationTrackingFinished = true;
+      } else {
+        trackUtEvent("document_generation_completed", {
+          document_type: "screen_spec",
+          duration_ms: Math.round(performance.now() - generationStartedAt)
+        });
+        generationTrackingFinished = true;
+      }
       await render();
       if (saveError) {
         const currentStatus = document.querySelector("#view-screen-spec .ss-generation-status");
         if (currentStatus) currentStatus.textContent = "화면은 생성되었지만 Supabase 저장에 실패했습니다. 로컬 결과는 유지됩니다.";
       }
     } catch (error) {
+      if (generationTrackingStarted && !generationTrackingFinished) {
+        trackUtEvent("document_generation_failed", {
+          document_type: "screen_spec",
+          duration_ms: Math.round(performance.now() - generationStartedAt),
+          failure_stage: error?.stage || "unknown",
+          error_type: String(error?.code || "unknown").slice(0, 64),
+          http_status: Number(error?.status) || null
+        });
+      }
       generateButton.disabled = false;
       if (promptInput) promptInput.disabled = false;
       statusNode.textContent = error?.message || "화면 생성에 실패했습니다. 확정 목록은 그대로 유지됩니다.";

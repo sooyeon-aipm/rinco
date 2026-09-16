@@ -1,0 +1,180 @@
+erDiagram
+    AUTH_USERS ||--|| PROFILES : has
+    PROFILES ||--o{ PROJECTS : owns
+    PROFILES ||--o{ PROJECT_MEMBERS : joins
+    PROJECTS ||--o{ PROJECT_MEMBERS : has
+    PROJECTS ||--o{ PROJECT_SOURCES : contains
+    PROFILES ||--o{ PROJECT_SOURCES : uploads
+    PROJECTS ||--o{ DOCUMENTS : contains
+    PROFILES ||--o{ DOCUMENTS : creates
+    DOCUMENTS ||--o{ DOCUMENT_REQUIREMENTS : contains
+    DOCUMENTS ||--o{ DOCUMENT_EXCEPTIONS : contains
+    DOCUMENTS ||--o{ DOCUMENT_CONFIRMED_NOTES : records
+    PROFILES ||--o{ DOCUMENT_CONFIRMED_NOTES : writes
+    DOCUMENTS ||--o{ REVIEW_ITEMS : receives
+    PROJECTS ||--o{ HANDOFFS : contains
+    DOCUMENTS o|--o{ HANDOFFS : references
+    PROFILES ||--o{ HANDOFFS : sends
+    HANDOFFS ||--o{ HANDOFF_ARTIFACTS : contains
+    DOCUMENTS o|--o{ HANDOFF_ARTIFACTS : includes
+    PROJECT_SOURCES o|--o{ HANDOFF_ARTIFACTS : includes
+    PROJECTS ||--o{ TASKS : contains
+    DOCUMENTS o|--o{ TASKS : relates_to
+    PROFILES o|--o{ TASKS : assigned_to
+    PROFILES ||--o{ NOTIFICATIONS : receives
+    PROJECTS o|--o{ NOTIFICATIONS : relates_to
+    PROJECTS ||--o{ AI_CONVERSATIONS : contains
+    DOCUMENTS o|--o{ AI_CONVERSATIONS : relates_to
+    PROFILES o|--o{ AI_CONVERSATIONS : starts
+    AI_CONVERSATIONS ||--o{ AI_MESSAGES : contains
+    PROFILES ||--o{ UT_EVENTS : generates
+    PROJECTS ||--o{ UT_EVENTS : tracks
+    DOCUMENTS o|--o{ UT_EVENTS : relates_to
+
+    AUTH_USERS {
+        uuid id PK
+    }
+
+    PROFILES {
+        uuid id PK
+        text email
+        text name
+        text access_level
+        text primary_role
+        text responsibility
+        text avatar_url
+    }
+
+    PROJECTS {
+        uuid id PK
+        uuid owner_id FK
+        text name
+        text goal
+        text status
+    }
+
+    PROJECT_MEMBERS {
+        uuid id PK
+        uuid project_id FK
+        uuid user_id FK
+        text access_level
+        text project_role
+    }
+
+    PROJECT_SOURCES {
+        uuid id PK
+        uuid project_id FK
+        uuid uploaded_by FK
+        text file_name
+        text storage_path
+    }
+
+    DOCUMENTS {
+        uuid id PK
+        uuid project_id FK
+        uuid created_by FK
+        text title
+        text version
+        text status
+    }
+
+    DOCUMENT_REQUIREMENTS {
+        uuid id PK
+        uuid document_id FK
+        text requirement_code
+        text title
+        boolean is_confirmed
+    }
+
+    DOCUMENT_EXCEPTIONS {
+        uuid id PK
+        uuid document_id FK
+        text exception_code
+        text body
+    }
+
+    DOCUMENT_CONFIRMED_NOTES {
+        uuid id PK
+        uuid document_id FK
+        uuid author_id FK
+        text body
+    }
+
+    REVIEW_ITEMS {
+        uuid id PK
+        uuid document_id FK
+        text reviewer_role
+        text title
+        text status
+    }
+
+    HANDOFFS {
+        uuid id PK
+        uuid project_id FK
+        uuid document_id FK
+        uuid sender_id FK
+        text status
+        timestamptz sent_at
+    }
+
+    HANDOFF_ARTIFACTS {
+        uuid id PK
+        uuid handoff_id FK
+        uuid document_id FK
+        uuid source_id FK
+        text artifact_type
+        text artifact_title
+    }
+
+    TASKS {
+        uuid id PK
+        uuid project_id FK
+        uuid document_id FK
+        uuid assignee_id FK
+        text title
+        text background
+        text assignee_name
+        text assignee_role
+        text status
+        text priority
+        date due_date
+        timestamptz due_at
+        text origin_type
+        jsonb completion_review
+        integer sort_order
+    }
+
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid project_id FK
+        text action_text
+        timestamptz read_at
+    }
+
+    AI_CONVERSATIONS {
+        uuid id PK
+        uuid project_id FK
+        uuid document_id FK
+        uuid user_id FK
+        text title
+    }
+
+    AI_MESSAGES {
+        uuid id PK
+        uuid conversation_id FK
+        text role
+        text body
+    }
+
+    UT_EVENTS {
+        uuid id PK
+        text event_name
+        uuid session_id
+        uuid user_id FK
+        uuid project_id FK
+        uuid document_id FK
+        uuid attempt_id
+        jsonb metadata
+        timestamptz created_at
+    }

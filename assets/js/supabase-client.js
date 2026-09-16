@@ -6,6 +6,29 @@
   const baseUrl = String(env.SUPABASE_URL || "").replace(/\/$/, "");
   const anonKey = env.SUPABASE_ANON_KEY || "";
   const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+  const UT_SESSION_KEY = "rinco.ut.session-id";
+  const UT_EVENT_NAMES = new Set([
+    "prd_intake_opened",
+    "prd_intake_submitted",
+    "document_generation_started",
+    "document_generation_completed",
+    "document_generation_failed",
+    "review_session_started",
+    "review_session_ended",
+    "recommendation_shown"
+  ]);
+  const UT_METADATA_KEYS = new Set([
+    "duration_ms",
+    "answered_count",
+    "document_type",
+    "failure_stage",
+    "error_type",
+    "http_status",
+    "review_session_id",
+    "recommendation_count",
+    "recommendation_batch_id"
+  ]);
+  const UT_FAILURE_STAGES = new Set(["request", "ai_response", "parse", "validation", "save", "unknown"]);
   let session = null;
   let user = null;
   let refreshPromise = null;
@@ -33,6 +56,51 @@
     session = null;
     user = null;
     window.LingoAuthUi?.refresh?.();
+  }
+
+  function getUtSessionId() {
+    try {
+      const existing = sessionStorage.getItem(UT_SESSION_KEY);
+      if (isUuid(existing)) return existing;
+      const sessionId = newId();
+      sessionStorage.setItem(UT_SESSION_KEY, sessionId);
+      return sessionId;
+    } catch (error) {
+      return newId();
+    }
+  }
+
+  function safeUtMetadata(metadata = {}) {
+    return Object.fromEntries(Object.entries(metadata).filter(([key, value]) => {
+      if (!UT_METADATA_KEYS.has(key)) return false;
+      return typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null;
+    }).map(([key, value]) => [
+      key,
+      key === "failure_stage" && !UT_FAILURE_STAGES.has(value) ? "unknown" : value
+    ]));
+  }
+
+  async function trackUtEvent({ eventName, projectId, documentId = null, attemptId = null, metadata = {} }) {
+    if (!UT_EVENT_NAMES.has(eventName) || !user || !isUuid(projectId)) return false;
+    try {
+      await request("/rest/v1/ut_events", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          event_name: eventName,
+          session_id: getUtSessionId(),
+          user_id: user.id,
+          project_id: projectId,
+          document_id: isUuid(documentId) ? documentId : null,
+          attempt_id: isUuid(attemptId) ? attemptId : null,
+          metadata: safeUtMetadata(metadata)
+        })
+      });
+      return true;
+    } catch (error) {
+      console.warn("[UT event] 저장에 실패했습니다.", { eventName, status: error.status || 0 });
+      return false;
+    }
   }
 
   function needsTokenRefresh() {
@@ -94,7 +162,12 @@
       headers: { ...authHeaders(), ...(options.headers || {}) }
     });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(data?.message || data?.error_description || `Supabase HTTP ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(data?.message || data?.error_description || `Supabase HTTP ${response.status}`);
+      error.status = response.status;
+      error.code = data?.code || data?.error || "supabase_request_failed";
+      throw error;
+    }
     return data;
   }
 
@@ -183,11 +256,14 @@
     }
     if (!isUuid(task.dbId) && isUuid(task.id)) task.dbId = task.id;
     const taskId = dbId(task);
+    const assigneeName = String(task.assigneeName ?? task.assignee?.name ?? "").trim();
     await upsert("tasks", {
       id: taskId,
       project_id: projectId,
       document_id: isUuid(task.documentId) ? task.documentId : (isUuid(state?.document?.id) ? state.document.id : null),
-      assignee_id: isUuid(task.assignee?.id) ? task.assignee.id : user.id,
+      assignee_id: isUuid(task.assignee?.id) ? task.assignee.id : null,
+      assignee_name: assigneeName && assigneeName !== "미지정" ? assigneeName : null,
+      assignee_role: task.assigneeRole || task.assignee?.role || null,
       title: task.title || task.name,
       background: task.background || "",
       status: task.status || "진행 중",
@@ -206,7 +282,10 @@
       id: item.id, dbId: item.id, projectId: item.project_id, documentId: item.document_id,
       title: item.title, name: item.title, background: item.background || "",
       status: item.status, isCompleted: Boolean(item.is_completed),
-      owner: profile.name || "미지정", assignee: { id: item.assignee_id, name: profile.name || "미지정", role: profile.primary_role || "", initial: (profile.name || "?").slice(0, 1) },
+      owner: [item.assignee_name || profile.name, item.assignee_role || profile.primary_role].filter(Boolean).join(" · ") || "미지정",
+      assigneeName: item.assignee_name || profile.name || "",
+      assigneeRole: item.assignee_role || profile.primary_role || "",
+      assignee: { id: item.assignee_id, name: item.assignee_name || profile.name || "", role: item.assignee_role || profile.primary_role || "", initial: (item.assignee_name || profile.name || "?").slice(0, 1) },
       updatedAt: item.updated_at, updated: item.updated_at ? new Date(item.updated_at).toLocaleString("ko-KR") : "—",
       priority: item.priority || "보통", originType: item.origin_type || "manual",
       sortOrder: item.sort_order || 0, dueDate: item.due_date || "", completionReview: item.completion_review || null
@@ -286,6 +365,13 @@
           prdInterview: item.prdInterview || null
         }
       });
+    }));
+    window.dispatchEvent(new CustomEvent("rinco:workspace-synced", {
+      detail: {
+        projectId: state.project.id,
+        documentId: state.document.id,
+        documentType: state.document.docType === "PRD" ? "prd" : "feature_spec"
+      }
     }));
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {
       id: dbId(item), document_id: document.id, requirement_code: item.id, title: item.title, body: item.body || "", is_confirmed: Boolean(item.confirmed), sort_order: index
@@ -397,5 +483,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
 })();
