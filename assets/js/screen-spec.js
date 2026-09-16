@@ -433,8 +433,9 @@
     const state = window.LingoStore.get();
     const flow = flowState(state);
     if (type === "PRD") {
-      if (flow.prd.exists) openDocument("PRD");
-      else window.navigate("document-draft");
+      // PRD는 문서작성 화면의 기존 전환 로직을 사용해 현재 문서 캐시를 보존한다.
+      if (typeof window.switchDocument === "function") window.switchDocument("PRD");
+      if (location.hash !== "#/document-draft") window.navigate("document-draft");
       return;
     }
     const step = type === "기능정의서" ? flow.feature : flow.screen;
