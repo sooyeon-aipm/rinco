@@ -35,12 +35,16 @@
   }
 
   function action(task) {
-    return `<button type="button" class="button ghost-btn" data-task-review="${esc(task.id)}">${task.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>`;
+    return `<button type="button" class="button ghost-btn task-action-button" data-task-review="${esc(task.id)}">${task.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>`;
   }
 
   function statusSelect(task) {
     const statuses = ["진행 중", "검토 필요", "완료"];
-    return `<select class="select" data-task-status="${esc(task.id)}" aria-label="${esc(task.title)} 상태 변경">${statuses.map(status => `<option value="${status}" ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select>`;
+    return `<select class="select task-status-select" data-task-status="${esc(task.id)}" aria-label="${esc(task.title)} 상태 변경">${statuses.map(status => `<option value="${status}" ${status === task.status ? "selected" : ""}>${status}</option>`).join("")}</select>`;
+  }
+
+  function statusClass(status) {
+    return status === "진행 중" ? "doing" : (status === "검토 필요" ? "review" : "done");
   }
 
   function render() {
@@ -67,7 +71,7 @@
     list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>생성 경로</th><th>담당자</th><th>상태</th><th>마감일</th></tr></thead><tbody>${tasks.map(t => `<tr>
       <td>${esc(t.title)}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
       <td>${esc([t.assigneeName || t.assignee?.name, t.assigneeRole || t.assignee?.role].filter(Boolean).join(" · ") || "미지정")}</td>
-      <td><span class="status-pill">${esc(t.status)}</span><br>${statusSelect(t)}<br>${action(t)}</td><td>${esc(t.dueDate || "—")}</td>
+      <td><span class="status-pill task-status-badge ${statusClass(t.status)}">${esc(t.status)}</span><br>${statusSelect(t)}<br>${action(t)}</td><td>${esc(t.dueDate || "—")}</td>
     </tr>`).join("") || '<tr><td colspan="5">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
     board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card"><h4>${esc(t.title)}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
     [list, board].forEach(container => container.querySelectorAll("[data-task-review]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.taskReview))));

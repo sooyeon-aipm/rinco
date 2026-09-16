@@ -384,6 +384,7 @@
     if (route === "screen-spec-review") window.LingoScreenSpec.renderReview();
     if (route === "role-review") {
       renderDocument();
+      activateReviewTarget();
       const role = $(".tab[aria-selected='true']")?.dataset.role || "개발자";
       renderReviews(role);
       requestRoleReview(role);
@@ -501,11 +502,11 @@
             </td>
             <td>${escapeHTML(t.assignee)}</td>
             <td>
-              <span class="status-pill-badge ${statusClass}">${escapeHTML(t.status)}</span><br>
-              <select class="select" data-home-task-status="${escapeHTML(t.id)}" aria-label="${escapeHTML(t.title)} 상태 변경">
+              <span class="status-pill-badge task-status-badge ${statusClass}">${escapeHTML(t.status)}</span><br>
+              <select class="select task-status-select" data-home-task-status="${escapeHTML(t.id)}" aria-label="${escapeHTML(t.title)} 상태 변경">
                 ${["진행 중", "검토 필요", "완료"].map(status => `<option value="${status}" ${status === t.status ? "selected" : ""}>${status}</option>`).join("")}
               </select>
-              <button type="button" class="button ghost-btn" data-home-task-review="${escapeHTML(t.id)}">${t.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>
+              <button type="button" class="button ghost-btn task-action-button" data-home-task-review="${escapeHTML(t.id)}">${t.status === "완료" ? "완료 리뷰 보기" : "완료하기"}</button>
             </td>
             <td style="color:#64748B; font-weight:500;">${escapeHTML(t.dueDate)}</td>
           </tr>
@@ -1052,20 +1053,34 @@
     if (type === "PRD") return currentType === "PRD" ? workspace.document : workspace.prdDocument;
     return currentType === "기능정의서" || currentType === "기능명세서" ? workspace.document : workspace.funcSpecDocument;
   };
+  const isLatestPrd = (workspace, document) => {
+    if (!document || document.docType !== "PRD") return true;
+    const prdDocuments = [workspace.document, workspace.prdDocument, ...(workspace.prdVersions || [])]
+      .filter((item) => item?.docType === "PRD" && item.version);
+    const latest = prdDocuments.sort((a, b) => {
+      const av = versionParts(a.version);
+      const bv = versionParts(b.version);
+      return bv[0] - av[0] || bv[1] - av[1];
+    })[0];
+    if (!latest) return true;
+    return latest.id && document.id ? latest.id === document.id : latest.version === document.version;
+  };
   const getDocumentFlowState = (workspace = state()) => {
     const prd = getDocumentByType(workspace, "PRD");
     const feature = getDocumentByType(workspace, "기능정의서");
     const screenProposal = workspace.screenSpec?.proposal;
+    const historicalPrd = workspace.document?.docType === "PRD" && !isLatestPrd(workspace, workspace.document);
     // 새 PRD 버전 작성 중에는 현재 문서가 비어 있어도 기존 PRD가 보관되어 있으면
     // 기능정의서·화면설계서 탭을 계속 사용할 수 있어야 한다.
     const hasArchivedPrd = Array.isArray(workspace.prdVersions) && workspace.prdVersions.some(hasPrdContent);
     const hasPrd = hasPrdContent(prd) || hasArchivedPrd;
-    const hasFeature = hasActualDocumentContent(feature);
-    const hasScreenSpec = Boolean(screenProposal?.screens?.length);
+    const hasFeature = !historicalPrd && hasActualDocumentContent(feature);
+    const hasScreenSpec = !historicalPrd && Boolean(screenProposal?.screens?.length);
     return {
       prd: { exists: hasPrd, available: true },
-      feature: { exists: hasFeature, available: hasPrd },
-      screen: { exists: hasScreenSpec, available: hasFeature }
+      feature: { exists: hasFeature, available: hasPrd && !historicalPrd },
+      screen: { exists: hasScreenSpec, available: hasFeature && !historicalPrd },
+      childDocumentsLinked: !historicalPrd
     };
   };
   window.LingoDocumentFlow = { get: getDocumentFlowState };
@@ -1115,6 +1130,10 @@
 
     function openFeatureSpecWorkspace() {
       const current = state();
+      if (current.document?.docType === "PRD" && !isLatestPrd(current, current.document)) {
+        renderDocument();
+        return;
+      }
       if (prdGenerationInFlight || (current.document?.docType === "PRD" && current.document?.status === "AI 초안 생성 중")) {
         navigate("document-draft");
         renderDocument();
@@ -1163,6 +1182,11 @@
       if (intent === "feature") return openFeatureSpecWorkspace();
       if (intent === "screen") {
         const current = state();
+        if (current.document?.docType === "PRD" && !isLatestPrd(current, current.document)) {
+          navigate("document-draft");
+          renderDocument();
+          return;
+        }
         const prdDocument = current.document?.docType === "PRD" ? current.document : current.prdDocument;
         const featureDocument = (current.document?.docType === "기능정의서" || current.document?.docType === "기능명세서") ? current.document : current.funcSpecDocument;
         if (prdGenerationInFlight || (current.document?.docType === "PRD" && current.document?.status === "AI 초안 생성 중")) {
@@ -1382,7 +1406,9 @@
           projectId: s.project.id || "",
           documentType,
           projectContext: buildLocalProjectContext(s),
-          userInput: `${docType}를 작성해 주세요.\n요청: ${userPromptText || s.project.goal || "프로젝트 기본 정보로 작성"}`,
+          userInput: docType === "PRD"
+            ? (userPromptText || s.project.goal || "프로젝트 기본 정보로 작성")
+            : `${docType}를 작성해 주세요.\n요청: ${userPromptText || s.project.goal || "프로젝트 기본 정보로 작성"}`,
           diagnosticRequestId: prdDiagnosticRequestId
         });
         if (prdDiagnosticRequestId) {
@@ -2512,7 +2538,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const currentState = state();
           const project = currentState.project || {};
           const responseText = PRD_INTAKE_QUESTIONS.map((question, index) => `${index + 1}. ${question.label}\n답변: ${answers[question.id]}`).join("\n\n");
-          const prompt = `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${(currentState.user?.roles || [currentState.user?.role]).filter(Boolean).join(", ") || "미정"}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘. 사용자가 말하지 않은 내용은 확정 사실로 만들지 말고 정보가 부족하면 미결 질문으로 분리해줘.`;
+          const prompt = `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${(currentState.user?.roles || [currentState.user?.role]).filter(Boolean).join(", ") || "미정"}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘.`;
           window.LingoGenerateDocument?.("PRD", prompt, form.querySelector(".prd-interview-submit"));
         });
       });
@@ -2534,13 +2560,18 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       </span>
     `;
     const flow = getDocumentFlowState(s);
+    const historicalPrd = doc.docType === "PRD" && !isLatestPrd(s, doc);
     const isFeatureSpec = doc.docType === "기능명세서" || doc.docType === "기능정의서";
     const nextDocumentLabel = isFeatureSpec
       ? (flow.screen.exists ? "화면설계서 보기" : "화면설계서 생성")
       : (flow.feature.exists ? "기능정의서 보기" : "기능정의서 생성");
     const nextDocumentAction = isFeatureSpec ? "data-screen-spec-next" : "data-feature-spec-next";
 
-    const nextStepCard = `
+    const nextStepCard = historicalPrd
+      ? `<div class="next-step-card" style="margin-top:40px; padding:24px 28px; border-radius:16px; background:#f4f7fc; border:1px solid #e1e8f5;">
+          <p style="margin:0; font-size:13.5px; color:#5a6882;">이 PRD 버전과 연결된 문서는 확인할 수 없습니다.</p>
+        </div>`
+      : `
       <div class="next-step-card" style="margin-top:40px; padding:24px 28px; border-radius:16px; background:#f4f7fc; border:1px solid #e1e8f5; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
         <div>
           <h4 style="margin:0 0 4px; font-size:15px; font-weight:700; color:#1a263c;">다음 문서 단계</h4>
@@ -3413,8 +3444,7 @@ ${currentPathStr}
         const roles = [
           { key: "pm", label: "기획", match: ["기획", "기획자", "pm"] },
           { key: "designer", label: "디자인", match: ["디자인", "디자이너"] },
-          { key: "developer", label: "개발", match: ["개발", "개발자"] },
-          { key: "qa", label: "QA", match: ["QA", "qa"] }
+          { key: "developer", label: "개발", match: ["개발", "개발자"] }
         ];
 
         const statuses = {};
@@ -3514,8 +3544,6 @@ ${currentPathStr}
                     <span>디자인: <strong style="color:${revStatus.designer.color};">${revStatus.designer.label}</strong></span>
                     <span style="color:#cbd5e1;">|</span>
                     <span>개발: <strong style="color:${revStatus.developer.color};">${revStatus.developer.label}</strong></span>
-                    <span style="color:#cbd5e1;">|</span>
-                    <span>QA: <strong style="color:${revStatus.qa.color};">${revStatus.qa.label}</strong></span>
                   </div>
                 </div>
                 <button type="button" class="btn-go-role-review" data-feature-id="${escapeHTML(feature.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 14px; font-size:12.5px; font-weight:600; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; transition:all 0.15s ease;">
@@ -4513,6 +4541,7 @@ ${currentPathStr}
     save((draft) => {
       if (!draft.document) draft.document = {};
       const curType = draft.document.docType || "PRD";
+      draft.document.reviews = structuredClone(draft.reviews || []);
 
       // 1. 현재 문서를 prdDocument 또는 funcSpecDocument에 독립 보존
       if (curType === "기능명세서" || curType === "기능정의서") {
@@ -4539,6 +4568,7 @@ ${currentPathStr}
           }
         }
       }
+      draft.reviews = structuredClone(draft.document.reviews || []);
     });
 
     renderDocument();
@@ -4662,7 +4692,39 @@ ${currentPathStr}
   }
 
   const roleReviewRequests = new Set();
-  const roleKeys = { "기획자": "pm", "디자이너": "designer", "개발자": "developer", "QA": "qa" };
+  const roleKeys = { "기획자": "pm", "디자이너": "designer", "개발자": "developer" };
+
+  function reviewDocumentTypeKey(type) {
+    if (["기능명세서", "기능정의서", "feature_spec"].includes(type)) return "feature_spec";
+    if (type === "PRD" || type === "prd") return "prd";
+    return type || "";
+  }
+
+  function reviewMatchesDocument(review, document) {
+    if (!review || !document) return false;
+    if (review.documentId && document.id && review.documentId !== document.id) return false;
+    if (review.documentType && document.docType && reviewDocumentTypeKey(review.documentType) !== reviewDocumentTypeKey(document.docType)) return false;
+    if (review.version && document.version && review.version !== document.version) return false;
+    return true;
+  }
+
+  function activateReviewTarget() {
+    const current = state();
+    const activeDocument = current.document || {};
+    const isFeatureSpec = activeDocument.docType === "기능명세서" || activeDocument.docType === "기능정의서";
+    const cachedDocument = isFeatureSpec ? current.funcSpecDocument : current.prdDocument;
+    const cachedReviews = cachedDocument?.id && activeDocument.id && cachedDocument.id === activeDocument.id && Array.isArray(cachedDocument.reviews)
+      ? cachedDocument.reviews.filter((review) => reviewMatchesDocument(review, activeDocument))
+      : null;
+    const targetReviews = Array.isArray(activeDocument.reviews)
+      ? activeDocument.reviews.filter((review) => reviewMatchesDocument(review, activeDocument))
+      : (Array.isArray(cachedReviews) ? cachedReviews : (activeDocument.id ? [] : current.reviews || []));
+    save((draft) => {
+      draft.reviews = structuredClone(targetReviews);
+      if (!draft.document) draft.document = {};
+      draft.document.reviews = structuredClone(draft.reviews);
+    });
+  }
 
   async function requestRoleReview(role) {
     const s = state();
@@ -4704,6 +4766,9 @@ ${currentPathStr}
         rawFeedbacks.forEach((item, index) => {
           draft.reviews.push({
             id: item.feedback_id || item.id || `ai-review-${Date.now()}-${index}`,
+            documentId: s.document.id || null,
+            documentType: s.document.docType || null,
+            version: s.document.version || null,
             role: item.feedback_role || role,
             priority: item.priority || "보통",
             feedbackType: item.feedback_type || "",
@@ -4721,13 +4786,16 @@ ${currentPathStr}
             applied: false
           });
         });
+        draft.document.reviews = structuredClone(draft.reviews || []);
       });
-      renderReviews(role);
-      if (live) live.textContent = `✓ ${role} 관점 AI 검토가 완료되었습니다.`;
+      const activeRole = $(".tab[aria-selected='true']")?.dataset.role || role;
+      renderReviews(activeRole);
+      if (live && activeRole === role) live.textContent = `✓ ${role} 관점 AI 검토가 완료되었습니다.`;
     } catch (error) {
       roleReviewRequests.delete(requestKey);
       console.error("[Role Review AI]", { status: error.status || 0, message: error.message });
-      if (live) {
+      const activeRole = $(".tab[aria-selected='true']")?.dataset.role || role;
+      if (live && activeRole === role) {
         live.textContent = `${role} 관점 AI 검토에 실패했습니다. 다시 탭을 선택해 주세요.`;
         live.className = "help error";
       }
@@ -4737,14 +4805,15 @@ ${currentPathStr}
   function renderReviews(role) {
     const list = $("#reviewList");
     if (!list) return;
+    const activeDocument = state().document || {};
     const allReviews = state().reviews || [];
-    const items = allReviews.filter((item) => item.role === role);
+    const items = allReviews.filter((item) => item.role === role && reviewMatchesDocument(item, activeDocument));
 
     // Update tab badges for unapplied count in role-review view
     $$("#view-role-review .tab").forEach((tab) => {
       const r = tab.dataset.role;
       if (!r) return;
-      const count = allReviews.filter((item) => item.role === r && !item.applied).length;
+      const count = allReviews.filter((item) => item.role === r && reviewMatchesDocument(item, activeDocument) && !item.applied).length;
       const labelText = `${r} 관점`;
       tab.innerHTML = count > 0 ? `${labelText} <span class="status-pill warning" style="font-size:11px; padding:2px 6px; margin-left:4px;">${count}</span>` : `${labelText} ✓`;
     });
@@ -4951,6 +5020,7 @@ ${currentPathStr}
       } else {
         draft.prdDocument = structuredClone(draft.document);
       }
+      draft.document.reviews = structuredClone(draft.reviews || []);
     });
 
     renderDocument();

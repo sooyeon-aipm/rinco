@@ -412,10 +412,33 @@
       return match ? Number(match[1]) * 1000000 + Number(match[2]) : 0;
     };
     const document = [...prdDocuments].sort((a, b) => versionRank(b.version) - versionRank(a.version))[0] || documents[0];
-    const [requirements, reviews] = document ? await Promise.all([
-      select("document_requirements", `select=*&document_id=eq.${document.id}&order=sort_order.asc`),
-      select("review_items", `select=*&document_id=eq.${document.id}&order=created_at.asc`)
-    ]) : [[], []];
+    const requirements = document
+      ? await select("document_requirements", `select=*&document_id=eq.${document.id}&order=sort_order.asc`)
+      : [];
+    const reviewRowsByDocument = await Promise.all(documents.map(async (item) => ({
+      documentId: item.id,
+      rows: await select("review_items", `select=*&document_id=eq.${item.id}&order=created_at.asc`)
+    })));
+    const mapReviews = (rows, item) => (rows || []).map((review) => ({
+      dbId: review.id,
+      id: review.id,
+      documentId: item?.id || null,
+      documentType: item?.document_type || null,
+      version: item?.version || null,
+      role: review.reviewer_role,
+      target: review.target_code,
+      title: review.title,
+      reason: review.reason,
+      impact: review.impact,
+      evidence: review.evidence,
+      suggestion: review.suggestion,
+      applied: review.status === "applied"
+    }));
+    const reviewsByDocument = new Map(reviewRowsByDocument.map(({ documentId, rows }) => {
+      const item = documents.find((candidate) => candidate.id === documentId);
+      return [documentId, mapReviews(rows, item)];
+    }));
+    const reviews = reviewsByDocument.get(document?.id) || [];
     const profile = profileRows[0] || {};
     const handoff = handoffs[0];
     window.LingoStore?.update((draft) => {
@@ -436,6 +459,7 @@
           ...draft.document, id: document.id, title: document.title, docType: document.document_type || "PRD", version: document.version, status: document.status,
           markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
           sections: content.sections || { overview: document.overview || "", flow: document.user_flow || "", done: document.done_criteria || "", exceptions: [], requirements: requirements.map((item) => ({ dbId: item.id, id: item.requirement_code, title: item.title, body: item.body || "", confirmed: item.is_confirmed })) },
+          reviews,
           confirmedNotes: content.confirmedNotes || [],
           prdInterview: content.prdInterview || null
         };
@@ -453,6 +477,7 @@
             markdownContent: content.markdownContent || "",
             renderedHtml: content.renderedHtml || null,
             sections: content.sections || { overview: item.overview || "", flow: item.user_flow || "", done: item.done_criteria || "", exceptions: [], requirements: [] },
+            reviews: reviewsByDocument.get(item.id) || [],
             confirmedNotes: content.confirmedNotes || [],
             prdInterview: content.prdInterview || null
           };
@@ -465,11 +490,12 @@
           id: featureDocument.id, title: featureDocument.title, docType: "기능정의서", version: featureDocument.version, status: featureDocument.status,
           markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
           sections: content.sections || { overview: featureDocument.overview || "", flow: featureDocument.user_flow || "", done: featureDocument.done_criteria || "", exceptions: [], requirements: [] },
+          reviews: reviewsByDocument.get(featureDocument.id) || [],
           confirmedNotes: content.confirmedNotes || []
         };
       }
       draft.tasks = tasks;
-      draft.reviews = reviews.map((item) => ({ dbId: item.id, id: item.id, role: item.reviewer_role, target: item.target_code, title: item.title, reason: item.reason, impact: item.impact, evidence: item.evidence, suggestion: item.suggestion, applied: item.status === "applied" }));
+      draft.reviews = reviews;
       if (handoff) draft.handoff = { ...draft.handoff, id: handoff.id, status: handoff.status === "sent" ? "전달 완료" : "준비 중", recipient: handoff.recipient_text || "", message: handoff.message || "", additionalWork: handoff.additional_work_count || 0, effort: handoff.estimated_effort || "", scheduleImpact: handoff.schedule_impact || "" };
     });
     return true;

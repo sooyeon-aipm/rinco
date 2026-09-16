@@ -11,19 +11,14 @@ FEATURE: ROLE REVIEW
 - 원문과 근거 위치는 제공된 문서에서 확인할 수 있을 때만 짧게 인용한다.
 - 정책, 구현 방식, 디자인 결과를 대신 결정하지 않는다.
 - 우선순위는 높음·보통·낮음이며 높은 순으로 정렬한다.
-
-직무별 초점
-- 기획자: 사용자 가치, 범위, 정책, 우선순위, 성공 기준
-- 디자이너: 사용자 흐름, 상태, 안내, 접근성, 인터랙션
-- 개발자: 조건, 데이터, 권한, 연동, 예외 처리
-- QA: 완료 조건, 경계값, 실패 시나리오, 검증 가능성
+- 선택된 직무의 초점만 적용한다.
 `.trim();
 
 const ROLE_PROMPTS = Object.freeze({
-  [REVIEW_ROLES.PM]: "Selected Role: 기획자",
-  [REVIEW_ROLES.DESIGNER]: "Selected Role: 디자이너",
-  [REVIEW_ROLES.DEVELOPER]: "Selected Role: 개발자",
-  [REVIEW_ROLES.QA]: "Selected Role: QA"
+  [REVIEW_ROLES.PM]: "Selected Role: 기획자\n초점: 사용자 가치, 범위, 정책, 우선순위, 성공 기준",
+  [REVIEW_ROLES.DESIGNER]: "Selected Role: 디자이너\n초점: 사용자 흐름, 상태, 안내, 접근성, 인터랙션",
+  [REVIEW_ROLES.DEVELOPER]: "Selected Role: 개발자\n초점: 조건, 데이터, 권한, 연동, 예외 처리",
+  [REVIEW_ROLES.QA]: "Selected Role: QA\n초점: 완료 조건, 경계값, 실패 시나리오, 검증 가능성"
 });
 
 function getRolePrompt(role) {

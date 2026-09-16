@@ -3,20 +3,18 @@ const OUTPUT_SCHEMA = Object.freeze({
   description: "경량 PRD와 후속 문서 추적을 위한 출력 형식.",
   schema: {
     type: "object",
-    additionalProperties: true,
+    additionalProperties: false,
     required: ["title", "markdownContent", "requirements"],
     properties: {
       title: { type: "string" },
       markdownContent: { type: "string" },
       oneLineDefinition: { type: "string" },
       background: { type: "string" },
-      problem: { type: "string" },
-      targetUsers: { type: "array", items: { type: "string" } },
       requirements: {
         type: "array",
         items: {
           type: "object",
-          additionalProperties: true,
+          additionalProperties: false,
           required: ["id", "title", "description"],
           properties: {
             id: { type: "string" },

@@ -849,7 +849,7 @@
       element("p", selected ? `${selected.name} 화면의 미정·충돌·누락을 직군별로 확인합니다.` : "검토할 화면을 선택해 주세요.", "lead"));
     const layout = element("div", "", "doc-workspace layout-two");
     const documentPanel = element("article", "", "document ss-review-document");
-    const groups = [["pm", "기획"], ["planner", "기획"], ["designer", "디자인"], ["developer", "개발"], ["qa", "QA"]];
+    const groups = [["pm", "기획"], ["planner", "기획"], ["designer", "디자인"], ["developer", "개발"]];
     const used = new Set();
     groups.forEach(([key, label]) => {
       if (used.has(label)) return;
@@ -1003,6 +1003,10 @@
     root.replaceChildren(element("p", "입력 문서를 확인하고 있습니다.", "help"));
     try {
       const state = window.LingoStore.get();
+      if (flowState(state).childDocumentsLinked === false) {
+        root.replaceChildren(element("p", "이 PRD 버전과 연결된 문서는 확인할 수 없습니다.", "help"));
+        return;
+      }
       const identities = await Promise.all(types.map(type => identity(state, type)));
       if (ticket !== renderVersion) return;
       const content = element("section", "", "ss-editor");

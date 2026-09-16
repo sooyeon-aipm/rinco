@@ -1234,7 +1234,7 @@ body[data-route="onboarding-role"] #main {
   padding: 14px;
   border-bottom: 1px solid rgba(70,85,112,.12);
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
   font-size: var(--body-sm);
 }
 
@@ -1245,16 +1245,76 @@ body[data-route="onboarding-role"] #main {
 
 .board {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
 .board-column {
+  min-width: 0;
   min-height: 240px;
   padding: 14px;
   border: 1px solid rgba(70,85,112,.14);
   border-radius: var(--radius-panel);
   background: rgba(255,255,255,.46);
+}
+
+.task-card {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.task-status-select {
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 28px 0 10px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.task-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  min-height: 26px;
+  line-height: 1.2;
+}
+
+.task-status-badge.doing {
+  background: #E6F4EA;
+  color: #137333;
+}
+
+.task-status-badge.review {
+  background: #FEF7E0;
+  color: #B06000;
+}
+
+.task-status-badge.done {
+  background: #F1F3FE;
+  color: #5B5FC7;
+}
+
+.task-action-button {
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.task-table td .task-status-select,
+.notion-task-table td .task-status-select,
+.task-table td .task-action-button,
+.notion-task-table td .task-action-button {
+  margin-top: 6px;
 }
 
 .board-column h2 {
