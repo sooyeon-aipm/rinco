@@ -6,8 +6,8 @@
   <title>링코 · AI 협업 워크스페이스</title>
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/components.css">
-  <link rel="stylesheet" href="assets/css/pages.css">
-  <link rel="stylesheet" href="assets/css/screen-spec.css?v=ai-flow-v4">
+  <link rel="stylesheet" href="assets/css/pages.css?v=ui-buttons-v1">
+  <link rel="stylesheet" href="assets/css/screen-spec.css?v=ui-buttons-v1">
 </head>
 <body data-route="home">
   <!-- 온보딩/홈 화면용 상단 심플 헤더 -->
@@ -600,7 +600,16 @@
             <div class="doc-workspace layout-two">
                 <article class="document" aria-label="기능정의서 문서">
                 <p class="eyebrow">문서 초안 · <span data-doc-version></span> · <span style="color:#2b6cb0; font-weight:600;">클릭하여 자유롭게 편집할 수 있습니다</span></p>
-                <h1 class="page-title doc-title-editable" id="draftTitle" data-doc-title contenteditable="true" spellcheck="false" title="클릭하여 제목을 바로 수정할 수 있습니다"></h1>
+                <div class="document-title-row">
+                  <h1 class="page-title doc-title-editable" id="draftTitle" data-doc-title contenteditable="true" spellcheck="false" title="클릭하여 제목을 바로 수정할 수 있습니다"></h1>
+                  <details class="document-export-menu" data-export-document-type="document" hidden>
+                    <summary class="button ghost-btn document-export-trigger">내보내기</summary>
+                    <div class="document-export-options" role="menu">
+                      <button class="document-export-option" type="button" role="menuitem" data-export-format="markdown">Markdown 다운로드</button>
+                      <button class="document-export-option" type="button" role="menuitem" data-export-format="pdf">PDF 다운로드</button>
+                    </div>
+                  </details>
+                </div>
                 <div class="document-body" id="documentBodyDraft"></div>
               </article>
               <aside class="ai-panel glass-panel" aria-labelledby="aiTitle">
@@ -657,7 +666,6 @@
                 <p class="help" id="reviewLive" role="status" aria-live="polite">직무별로 확인이 필요한 내용을 정리했습니다.</p>
                 <div class="review-list" id="reviewList"></div>
                 <div class="review-actions">
-                  <button class="button primary-btn full" type="button" data-create-feature-spec>기능정의서 생성 →</button>
                   <a class="button primary-btn full" href="#/handoff" style="text-decoration:none;">업무전달 준비하기 →</a>
                 </div>
               </aside>
@@ -825,8 +833,8 @@
   <script src="assets/js/components.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
   <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
-  <script src="assets/js/screen-spec.js?v=local062"></script>
+  <script src="assets/js/screen-spec.js?v=p0-review-target-v2"></script>
   <script src="assets/js/task-dashboard.js?v=local068"></script>
-  <script src="assets/js/app.js?v=local068"></script>
+  <script src="assets/js/app.js?v=p0-review-target-v2"></script>
 </body>
 </html>

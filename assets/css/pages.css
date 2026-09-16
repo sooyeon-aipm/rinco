@@ -901,35 +901,99 @@ body[data-route="onboarding-role"] #main {
   margin-top: 32px;
 }
 
-.primary-btn {
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: 12px;
-  background: #202e46;
+.primary-btn,
+.button.primary {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #3d43d6;
+  border-radius: 10px;
+  background: #3d43d6;
   color: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  border: none;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
 }
 
-.primary-btn:hover {
-  background: #2d4163;
+.primary-btn:hover,
+.button.primary:hover {
+  background: #3036bf;
+  border-color: #3036bf;
+  box-shadow: 0 6px 14px rgba(61, 67, 214, .18);
+  transform: translateY(-1px);
 }
 
-.ghost-btn {
-  min-height: 48px;
-  padding: 0 20px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(70, 85, 112, 0.18);
-  color: var(--color-text-secondary);
+.ghost-btn,
+.button.ghost {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #3d43b8;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+}
+
+.ghost-btn:hover,
+.button.ghost:hover {
+  background: rgba(61, 67, 214, .06);
+  box-shadow: none;
+  transform: none;
+}
+
+.tonal-btn,
+.button.tonal {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #eef0ff;
+  color: #3d43b8;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tonal-btn:hover,
+.button.tonal:hover {
+  background: #e2e5ff;
+  border-color: transparent;
+  box-shadow: none;
+  transform: translateY(-1px);
+}
+
+.outline-btn,
+.button.outline,
+.document-export-trigger,
+#btnCancelAddTask,
+[data-confirm-cancel] {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #dfe3ef;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.outline-btn:hover,
+.button.outline:hover,
+.document-export-trigger:hover {
+  border-color: #bfc6e1;
+  background: #fafbff;
+  box-shadow: 0 6px 14px rgba(32, 46, 70, .06);
+  transform: translateY(-1px);
+}
+
+.status-pill {
+  min-height: 26px;
+  padding: 4px 10px;
+  border-color: #dfe3ef;
+  font-size: 12px;
 }
 
 /* Document & Review Workspace Styles */
@@ -970,6 +1034,73 @@ body[data-route="onboarding-role"] #main {
   margin: 0 -8px 20px;
   transition: all 0.2s ease;
   cursor: text;
+}
+
+.document-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.document-title-row .doc-title-editable {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.document-export-menu {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.document-export-trigger {
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.document-export-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.document-export-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 170px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e1e8f5;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(32, 46, 70, 0.12);
+}
+
+.document-export-menu:not([open]) .document-export-options {
+  display: none;
+}
+
+.document-export-option {
+  padding: 9px 10px;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.document-export-option:hover,
+.document-export-option:focus-visible {
+  background: #f4f7fc;
+  outline: none;
 }
 
 .doc-title-editable:hover {

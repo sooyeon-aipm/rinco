@@ -529,10 +529,13 @@
     const generated = validGeneratedScreen(stored, selectedId) ? stored : null;
     const index = included.findIndex(screen => screen.id === selectedId);
     const heading = element("header", "", "ss-document-heading");
-    heading.append(
-      element("p", "AI DOCUMENT · MOBILE WIREFRAME", "eyebrow"),
+    const titleRow = element("div", "", "document-title-row");
+    titleRow.append(
       element("h1", `${state.project?.name || "링코 프로젝트"} 화면설계서`, "page-title")
     );
+    const exportMenu = generated ? window.LingoDocumentExport?.createMenu?.("screen_spec") : null;
+    if (exportMenu) titleRow.append(exportMenu);
+    heading.append(element("p", "AI DOCUMENT · MOBILE WIREFRAME", "eyebrow"), titleRow);
     const workspace = element("div", "", "doc-workspace layout-two ss-workspace");
     workspace.setAttribute("aria-label", "화면설계서 편집기");
     const documentPanel = element("article", "", "document ss-screen-document");
@@ -763,13 +766,30 @@
     if (!generated) specList.append(element("p", "화면 생성 후 요소 명세가 표시됩니다.", "help"));
     const openReview = button(generated?.reviews?.length ? `관점별 검토 ${generated.reviews.length}개 보기 →` : "관점별 검토 시작하기 →");
     openReview.disabled = !generated;
-    openReview.addEventListener("click", () => window.navigate("screen-spec-review"));
+    openReview.classList.remove("ghost-btn");
+    openReview.classList.add("primary-btn", "full");
+    openReview.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (window.LingoOpenScreenSpecReview) window.LingoOpenScreenSpecReview(selectedId);
+      else window.location.hash = "#/screen-spec-review";
+    });
     const handoff = button("업무전달 준비 →");
     handoff.disabled = !generated;
+    handoff.classList.remove("ghost-btn");
+    handoff.classList.add("tonal-btn");
     handoff.addEventListener("click", () => window.navigate("handoff"));
-    right.append(specList);
+    const footer = element("div", "", "ss-document-footer");
+    footer.append(pagination, handoff);
+    center.append(footer);
+    const reviewPanel = element("div", "", "solid-panel ss-review-panel");
+    reviewPanel.append(
+      element("h3", "문서 초안 연결"),
+      element("p", "전달하기 전에 기획자·개발자·디자이너 관점에서 피드백을 확인하세요.", "help"),
+      openReview
+    );
+    right.append(reviewPanel, specList);
     if (generated) right.append(generate, status);
-    right.append(openReview, handoff);
     workspace.append(documentPanel, right);
     content.append(workspace);
   }

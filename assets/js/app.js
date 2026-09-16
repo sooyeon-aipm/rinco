@@ -5,6 +5,7 @@
   const save = (mutator) => window.LingoStore.update(mutator);
   const PRD_INTAKE_UT_PREFIX = "rinco.ut.prd-intake-start:";
   let activeReviewSession = null;
+  let activeReviewTarget = null;
   const pendingDocumentGenerations = new Map();
   const settledDocumentGenerationAttempts = new Set();
   let pendingPrdIntakeAttemptId = "";
@@ -201,6 +202,426 @@
     return processedLines.join("");
   }
 
+  function sanitizeDownloadName(value) {
+    return String(value || "링코 문서")
+      .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120) || "링코 문서";
+  }
+
+  function currentDocumentEdits(doc) {
+    const editor = document.querySelector("#view-document-draft.is-active #docInlineEditor");
+    if (!editor) return null;
+    const clone = editor.cloneNode(true);
+    clone.querySelectorAll(".func-table-toolbar").forEach((node) => node.remove());
+    const liveText = String(clone.innerText || clone.textContent || "").trim();
+    const storedHtml = String(doc?.renderedHtml || "").trim() || renderMarkdownHTML(doc?.markdownContent || "");
+    const storedText = new DOMParser().parseFromString(storedHtml, "text/html").body.textContent.trim();
+    const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
+    return normalize(liveText) !== normalize(storedText) ? liveText : null;
+  }
+
+  function markdownFromFeatureSpecEditor() {
+    const editor = document.querySelector("#view-document-draft.is-active #docInlineEditor");
+    if (!editor) return "";
+    const clone = editor.cloneNode(true);
+    clone.querySelectorAll(".func-table-toolbar, button, [hidden]").forEach((node) => node.remove());
+    const serialize = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim();
+      if (node.nodeType !== Node.ELEMENT_NODE) return "";
+      const tag = node.tagName.toLowerCase();
+      const text = String(node.innerText || node.textContent || "").trim();
+      if (/^h[1-6]$/.test(tag)) return `${"#".repeat(Number(tag[1]))} ${text}`;
+      if (tag === "p" || tag === "blockquote") return text;
+      if (tag === "ul" || tag === "ol") {
+        return Array.from(node.children).filter((item) => item.tagName === "LI")
+          .map((item, index) => `${tag === "ol" ? `${index + 1}.` : "-"} ${item.innerText.trim()}`).join("\n");
+      }
+      if (tag === "table") {
+        const rows = Array.from(node.querySelectorAll("tr")).map((row) =>
+          Array.from(row.querySelectorAll(":scope > th, :scope > td")).map((cell) => cell.innerText.trim().replace(/\|/g, "\\|"))
+        ).filter((row) => row.length);
+        if (!rows.length) return "";
+        return [
+          `| ${rows[0].join(" | ")} |`,
+          `| ${rows[0].map(() => "---").join(" | ")} |`,
+          ...rows.slice(1).map((row) => `| ${row.join(" | ")} |`)
+        ].join("\n");
+      }
+      return Array.from(node.childNodes).map(serialize).filter(Boolean).join("\n\n");
+    };
+    return Array.from(clone.childNodes).map(serialize).filter(Boolean).join("\n\n").trim();
+  }
+
+  function markdownFromDocument(doc, typeLabel) {
+    const visibleTitle = document.querySelector("#view-document-draft.is-active [data-doc-title]")?.textContent;
+    const title = String(visibleTitle || doc?.title || `${state().project?.name || "링코 프로젝트"} ${typeLabel}`).trim();
+    const version = String(doc?.version || "v1.0").trim();
+    if (typeLabel === "기능명세서") {
+      const featureSpecBody = markdownFromFeatureSpecEditor();
+      if (featureSpecBody) return `# ${title}\n\n문서 유형: 기능명세서\n버전: ${version}\n\n---\n\n${featureSpecBody}`;
+    }
+    const currentEdits = currentDocumentEdits(doc);
+    if (currentEdits) return `# ${title}\n\n문서 유형: ${typeLabel}\n버전: ${version}\n\n---\n\n${currentEdits}`;
+    const body = String(doc?.markdownContent || "").trim();
+    if (body) return `# ${title}\n\n문서 유형: ${typeLabel}\n버전: ${version}\n\n---\n\n${body}`;
+
+    const sections = doc?.sections || {};
+    const fallback = [
+      ["기능 개요", sections.overview],
+      ["주요 사용자 흐름", sections.flow],
+      ["기능 요구사항", (sections.requirements || []).map((item) => `- ${item.id || ""} ${item.title || ""}: ${item.body || item.description || ""}`).join("\n")],
+      ["예외 처리", (sections.exceptions || []).map((item) => `- ${item}`).join("\n")],
+      ["완료 조건", sections.done]
+    ].filter(([, value]) => String(value || "").trim()).map(([heading, value]) => `## ${heading}\n\n${value}`).join("\n\n");
+    if (fallback) return `# ${title}\n\n문서 유형: ${typeLabel}\n버전: ${version}\n\n---\n\n${fallback}`;
+
+    const rendered = String(doc?.renderedHtml || "").trim();
+    if (rendered) {
+      const plainText = new DOMParser().parseFromString(rendered, "text/html").body.textContent.trim();
+      if (plainText) return `# ${title}\n\n문서 유형: ${typeLabel}\n버전: ${version}\n\n---\n\n${plainText}`;
+    }
+    throw new Error("내보낼 문서 내용이 없습니다.");
+  }
+
+  function markdownFromScreenSpec(workspace, preview) {
+    const proposal = workspace?.screenSpec?.proposal;
+    const included = (proposal?.screens || []).filter((screen) => screen.included);
+    const selectedId = included.some((screen) => screen.id === workspace.screenSpec?.selectedScreenId)
+      ? workspace.screenSpec.selectedScreenId : included[0]?.id;
+    const selected = included.find((screen) => screen.id === selectedId);
+    const generated = selectedId ? workspace.screenSpec?.generatedScreens?.[selectedId] : null;
+    const info = generated?.screenInfo || {};
+    const title = String(info.name || selected?.name || "화면설계서").trim();
+    const version = String(info.version || workspace.screenSpec?.version || "v1.0").trim();
+    if (!generated?.screen?.html && !generated?.screen?.css && !generated?.descriptions?.length) {
+      throw new Error("내보낼 화면설계서 내용이 없습니다.");
+    }
+    const descriptions = (generated.descriptions || []).map((item) =>
+      `### ${item.label || item.elementId || "화면 요소"} · ${item.title || ""}\n\n${item.description || ""}\n\n근거: ${(item.sourceRefs || []).join(", ") || "없음"}`
+    ).join("\n\n");
+    const markdown = [
+      `# ${workspace.project?.name || "링코 프로젝트"} · ${title} 화면설계서`,
+      `문서 유형: 화면설계서`,
+      `화면 ID: ${info.id || selected?.id || "미정"}`,
+      `버전: ${version}`,
+      `경로: ${info.path || selected?.path || "미정"}`,
+      "상태: AI 생성 완료",
+      "",
+      "---",
+      "",
+      "## 화면 요소 설명",
+      descriptions || "내용 없음"
+    ];
+    if (preview?.text) markdown.push("", "## 현재 화면 미리보기", "", preview.text);
+    return markdown.join("\n");
+  }
+
+  function getRenderedScreenPreview() {
+    const frame = document.querySelector("#view-screen-spec .ss-canvas-frame");
+    const frameDocument = frame?.contentDocument;
+    if (!frameDocument?.body?.innerHTML?.trim()) throw new Error("현재 화면 미리보기를 불러오지 못했습니다.");
+    const body = frameDocument.body.cloneNode(true);
+    const sourceControls = frameDocument.body.querySelectorAll("input, textarea, select");
+    const clonedControls = body.querySelectorAll("input, textarea, select");
+    sourceControls.forEach((source, index) => {
+      const target = clonedControls[index];
+      if (!target) return;
+      if (source.tagName === "INPUT") {
+        target.setAttribute("value", source.value);
+        target.toggleAttribute("checked", source.checked);
+      } else if (source.tagName === "TEXTAREA") {
+        target.textContent = source.value;
+      } else if (source.tagName === "SELECT") {
+        Array.from(target.options).forEach((option, optionIndex) => {
+          option.toggleAttribute("selected", optionIndex === source.selectedIndex);
+        });
+      }
+    });
+    body.querySelectorAll(".rinco-spec-hover, .rinco-spec-selected").forEach((node) => {
+      node.classList.remove("rinco-spec-hover", "rinco-spec-selected");
+    });
+    const textBody = body.cloneNode(true);
+    textBody.querySelectorAll("input, textarea, select").forEach((control) => {
+      const value = control.tagName === "SELECT"
+        ? control.options[control.selectedIndex]?.textContent
+        : control.tagName === "INPUT" && ["checkbox", "radio"].includes(control.type)
+          ? (control.checked ? control.value || "선택됨" : "")
+          : control.value || control.textContent;
+      control.replaceWith(document.createTextNode(String(value || "")));
+    });
+    textBody.querySelectorAll("br").forEach((node) => node.replaceWith(document.createTextNode("\n")));
+    textBody.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,section,article,header,footer,nav,div").forEach((node) => {
+      node.append(document.createTextNode("\n"));
+    });
+    const text = textBody.textContent.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+    return {
+      html: body.innerHTML,
+      css: Array.from(frameDocument.querySelectorAll("style")).map((style) => style.textContent || "").join("\n"),
+      height: Math.max(480, Math.min(1400, frameDocument.documentElement.scrollHeight || 760)),
+      text
+    };
+  }
+
+  function getExportMarkdown(documentType, preview = null) {
+    const workspace = state();
+    if (documentType === "screen_spec") return markdownFromScreenSpec(workspace, preview);
+    const docType = workspace.document?.docType;
+    if (docType !== "PRD" && docType !== "기능명세서" && docType !== "기능정의서") {
+      throw new Error("현재 선택된 문서가 없습니다.");
+    }
+    return markdownFromDocument(workspace.document, docType === "PRD" ? "PRD" : "기능명세서");
+  }
+
+  function exportFileName(documentType, markdown) {
+    const workspace = state();
+    const lines = markdown.split("\n");
+    const title = lines[0].replace(/^#\s*/, "").trim();
+    const version = (lines.find((line) => line.startsWith("버전:")) || "버전: v1.0").replace(/^버전:\s*/, "").trim();
+    const typeLabel = documentType === "screen_spec" ? "화면설계서" : (workspace.document?.docType === "PRD" ? "PRD" : "기능명세서");
+    return sanitizeDownloadName(`${workspace.project?.name || "링코 프로젝트"}_${typeLabel}_${version}_${title}`);
+  }
+
+  function downloadMarkdown(markdown, filename, restoreFocus) {
+    const blob = new Blob(["\uFEFF", markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${filename}.md`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      restoreFocus?.();
+    }
+  }
+
+  function clearScreenReviewTarget(route) {
+    if (route !== "screen-spec-review") activeReviewTarget = null;
+  }
+
+  function buildScreenReviewTarget(screenId = "") {
+    const workspace = state();
+    const proposal = workspace.screenSpec?.proposal;
+    const included = (proposal?.screens || []).filter((screen) => screen.included);
+    const selectedId = screenId || workspace.screenSpec?.selectedScreenId;
+    const selected = included.find((screen) => screen.id === selectedId) || included[0];
+    const generated = selected ? workspace.screenSpec?.generatedScreens?.[selected.id] : null;
+    const screenInfo = generated?.screenInfo || {};
+    const roleLabels = { pm: "기획자", planner: "기획자", designer: "디자이너", developer: "개발자" };
+    const document = {
+      id: selected?.id || null,
+      docType: "screen_spec",
+      title: selected ? `${workspace.project?.name || "링코 프로젝트"} · ${selected.name} 화면설계서` : "화면설계서",
+      version: screenInfo.version || workspace.screenSpec?.version || "v1.0"
+    };
+    const reviews = (generated?.reviews || []).map((review, index) => ({
+      id: review.id || `screen-review-${selected?.id || "document"}-${index}`,
+      documentId: document.id,
+      documentType: document.docType,
+      version: document.version,
+      role: roleLabels[review.role] || review.role || "개발자",
+      priority: review.priority || "보통",
+      feedbackType: review.type || "",
+      target: review.elementId || selected?.id || "화면 전체",
+      title: review.message || "검토 항목",
+      reason: review.reason || "",
+      impact: review.impact || "",
+      question: review.question || "",
+      evidence: review.evidence || "화면설계서",
+      evidenceLocation: review.evidenceLocation || "",
+      sourceText: review.sourceText || "",
+      infoState: review.infoState || "",
+      affectedRoles: review.affectedRoles || [],
+      suggestion: review.suggestion?.v || review.suggestion || "",
+      applied: Boolean(review.applied)
+    }));
+    return { kind: "screen_spec", document, selected, generated, reviews };
+  }
+
+  function openScreenSpecReview(screenId) {
+    const workspace = state();
+    if (screenId && workspace.screenSpec && workspace.screenSpec.selectedScreenId !== screenId) {
+      workspace.screenSpec.selectedScreenId = screenId;
+      window.LingoStore.set(workspace);
+    }
+    window.__selectedFeatureId = null;
+    navigate("screen-spec-review");
+  }
+
+  window.LingoOpenScreenSpecReview = openScreenSpecReview;
+
+  function renderScreenReviewDocument(target) {
+    const documentBody = $("#documentBodyReview");
+    if (!documentBody) return;
+    const selected = target?.selected;
+    const generated = target?.generated;
+    const info = generated?.screenInfo || {};
+    setText("#reviewTitle", target?.document?.title || "화면설계서");
+    setText("#view-role-review [data-doc-version]", target?.document?.version || "v1.0");
+    if (!selected || !generated) {
+      documentBody.innerHTML = '<p class="help" role="status">현재 선택된 화면의 생성 결과가 없습니다.</p>';
+      return;
+    }
+    const descriptions = (Array.isArray(generated.descriptions) ? generated.descriptions : []).map((item) => `
+      <article class="req-card" style="padding:16px; border-radius:14px; background:#f8fafe; border:1px solid #e1e8f5;">
+        <p class="req-id" style="font-size:12px; font-weight:700; color:#4a6296; margin:0 0 4px;">${escapeHTML(item.elementId || "")}</p>
+        <h3 style="font-size:15px; font-weight:700; margin:0 0 6px;">${escapeHTML(item.title || item.label || "화면 요소")}</h3>
+        <p style="font-size:13.5px; color:#465570; margin:0;">${escapeHTML(item.description || "")}</p>
+      </article>
+    `).join("");
+    documentBody.innerHTML = `
+      <div class="doc-meta"><span class="status-pill">화면 ID ${escapeHTML(info.id || selected.id)}</span><span class="status-pill">경로 ${escapeHTML(info.path || selected.path || "미정")}</span></div>
+      <h2>${escapeHTML(selected.name)}</h2>
+      <p>${escapeHTML(selected.purpose || "")}</p>
+      <h2>화면 요소</h2>
+      <div class="form-grid">${descriptions || '<p class="help">화면 요소 설명이 없습니다.</p>'}</div>
+    `;
+  }
+
+  function reviewTargetDocument() {
+    return activeReviewTarget?.document || state().document || {};
+  }
+
+  function reviewTargetItems() {
+    return activeReviewTarget?.reviews || state().reviews || [];
+  }
+
+  let activePrintCleanup = null;
+
+  function printPdf(markdown, filename, preview, restoreFocus) {
+    activePrintCleanup?.();
+    const printWindow = window.open("", "_blank", "width=900,height=800");
+    if (!printWindow) throw new Error("PDF 인쇄 창을 열 수 없습니다. 팝업 차단을 해제해 주세요.");
+    let cleaned = false;
+    let printed = false;
+    let printTimer = null;
+    let printMedia = null;
+    const handlePrintMediaChange = (event) => {
+      if (!event.matches) cleanup();
+    };
+    const cleanupClosedPrintWindow = () => {
+      setTimeout(() => {
+        if (printWindow.closed) cleanup(false);
+      }, 0);
+    };
+    const cleanup = (closeWindow = true) => {
+      if (cleaned) return;
+      cleaned = true;
+      if (printTimer) clearTimeout(printTimer);
+      if (printMedia) {
+        if (printMedia.removeEventListener) printMedia.removeEventListener("change", handlePrintMediaChange);
+        else printMedia.removeListener?.(handlePrintMediaChange);
+      }
+      if (activePrintCleanup === cleanup) activePrintCleanup = null;
+      restoreFocus?.();
+      document.querySelectorAll(".document-export-menu[open]").forEach((menu) => menu.removeAttribute("open"));
+      try { printWindow.document.body?.replaceChildren(); } catch (_) { /* 종료 중인 창은 정리할 수 없음 */ }
+      if (closeWindow && !printWindow.closed) printWindow.close();
+      window.focus();
+    };
+    const startPrint = () => {
+      if (printed || cleaned) return;
+      printed = true;
+      printWindow.focus();
+      printWindow.print();
+    };
+    try {
+      printWindow.opener = null;
+      const previewHtml = preview
+        ? `<section class="screen-preview"><h2>현재 화면 미리보기</h2><iframe title="현재 화면 미리보기" srcdoc="${escapeHTML(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${preview.css}</style></head><body>${preview.html}</body></html>`)}" style="display:block;width:390px;height:${preview.height}px;margin:16px auto;border:1px solid #d9e1ef;background:#fff;"></iframe></section>`
+        : "";
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escapeHTML(`${filename}.pdf`)}</title><style>@page{size:A4;margin:18mm}body{color:#202e46;font-family:Arial,'Malgun Gothic',sans-serif;line-height:1.7}h2,h3,h4,h5{page-break-after:avoid}table{width:100%;border-collapse:collapse}th,td{border:1px solid #d9e1ef;padding:8px;text-align:left;vertical-align:top}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:8px}code{font-family:Consolas,'Malgun Gothic',monospace}hr{border:0;border-top:1px solid #d9e1ef;margin:20px 0}.screen-preview{page-break-before:always;text-align:center}.screen-preview h2{text-align:left}</style></head><body>${renderMarkdownHTML(markdown)}${previewHtml}</body></html>`);
+      printWindow.document.close();
+      activePrintCleanup = cleanup;
+      printWindow.onafterprint = () => cleanup();
+      printWindow.onbeforeunload = cleanupClosedPrintWindow;
+      printWindow.addEventListener("pagehide", cleanupClosedPrintWindow);
+      printMedia = printWindow.matchMedia?.("print") || null;
+      if (printMedia) {
+        if (printMedia.addEventListener) printMedia.addEventListener("change", handlePrintMediaChange);
+        else printMedia.addListener?.(handlePrintMediaChange);
+      }
+      const previewFrame = printWindow.document.querySelector(".screen-preview iframe");
+      if (previewFrame) {
+        previewFrame.addEventListener("load", startPrint, { once: true });
+        printTimer = setTimeout(startPrint, 800);
+      } else {
+        printTimer = setTimeout(startPrint, 100);
+      }
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+  }
+
+  function createDocumentExportMenu(documentType = "document") {
+    const menu = document.createElement("details");
+    menu.className = "document-export-menu";
+    menu.dataset.exportDocumentType = documentType;
+    const summary = document.createElement("summary");
+    summary.className = "button ghost-btn document-export-trigger";
+    summary.textContent = "내보내기";
+    menu.append(summary);
+    const options = document.createElement("div");
+    options.className = "document-export-options";
+    options.setAttribute("role", "menu");
+    [["markdown", "Markdown 다운로드"], ["pdf", "PDF 다운로드"]].forEach(([format, label]) => {
+      const option = document.createElement("button");
+      option.className = "document-export-option";
+      option.type = "button";
+      option.setAttribute("role", "menuitem");
+      option.dataset.exportFormat = format;
+      option.textContent = label;
+      options.append(option);
+    });
+    menu.append(options);
+    return menu;
+  }
+
+  function initDocumentExport() {
+    if (window.__rincoDocumentExportBound) return;
+    window.__rincoDocumentExportBound = true;
+    const recoverExportInteraction = () => {
+      if (document.visibilityState === "hidden") return;
+      activePrintCleanup?.();
+      document.querySelectorAll(".document-export-menu[open]").forEach((menu) => menu.removeAttribute("open"));
+      if (document.activeElement?.closest?.(".document-export-menu")) document.activeElement.blur();
+    };
+    window.addEventListener("focus", recoverExportInteraction);
+    window.addEventListener("pageshow", recoverExportInteraction);
+    document.addEventListener("visibilitychange", recoverExportInteraction);
+    document.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-export-format]");
+      if (!option) return;
+      const menu = option.closest("details");
+      if (menu) menu.open = false;
+      const origin = document.activeElement;
+      const restoreFocus = () => {
+        if (origin instanceof HTMLElement && document.contains(origin)) origin.focus({ preventScroll: true });
+      };
+      try {
+        const format = option.dataset.exportFormat || "markdown";
+        const documentType = menu?.dataset.exportDocumentType || "document";
+        const preview = documentType === "screen_spec" ? getRenderedScreenPreview() : null;
+        const markdown = getExportMarkdown(documentType, preview);
+        const filename = exportFileName(documentType, markdown);
+        if (format === "markdown") downloadMarkdown(markdown, filename, restoreFocus);
+        else printPdf(markdown, filename, preview, restoreFocus);
+      } catch (error) {
+        restoreFocus();
+        menu?.removeAttribute("open");
+        window.alert(error?.message || "문서 내보내기에 실패했습니다.");
+      }
+    });
+  }
+
+  window.LingoDocumentExport = { createMenu: createDocumentExportMenu };
+
   function extractAiAnswer(value, { streaming = false } = {}) {
     const raw = String(value ?? "");
     const trimmed = raw.trim();
@@ -297,11 +718,12 @@
   function handleRoute() {
     const route = getActiveRoute();
     const s = state();
+    clearScreenReviewTarget(route);
 
     // 온보딩과 로컬 UI 테스트는 로그인 없이 진행할 수 있다.
     // Supabase 동기화 여부는 별도의 로그인 세션 상태에서 결정한다.
     const workspaceRoutes = ["dashboard", "document-draft", "screen-spec", "screen-spec-review", "role-review", "tasks", "handoff"];
-    if (workspaceRoutes.includes(route) && (!s.setupComplete || !s.project.name)) {
+    if (workspaceRoutes.includes(route) && (!s.setupComplete || !s.project?.name)) {
       navigate(window.LingoSupabase?.getUser?.() ? "home" : "onboarding-project");
       return;
     }
@@ -313,8 +735,9 @@
     document.body.dataset.route = navigationRoute;
 
     // Toggle view panels
+    const activeViewRoute = route === "screen-spec-review" ? "role-review" : route;
     $$(".view-panel").forEach((panel) => {
-      if (panel.dataset.view === route) {
+      if (panel.dataset.view === activeViewRoute) {
         panel.classList.add("is-active");
       } else {
         panel.classList.remove("is-active");
@@ -333,7 +756,7 @@
 
     // Update Topbar project title if present
     if (window.LingoComponents && typeof window.LingoComponents.updateProjectName === "function") {
-      window.LingoComponents.updateProjectName(state().project.name);
+      window.LingoComponents.updateProjectName(state().project?.name || "");
     }
 
     // 주요 워크스페이스 화면은 좌측 AI 에이전트를 공통으로 사용한다.
@@ -380,8 +803,37 @@
     if (route === "onboarding-role") renderRoleSetupFields();
     if (route === "dashboard") { renderProjectHome(); window.LingoTaskDashboard?.refresh(); }
     if (route === "document-draft") renderDocument();
-    if (route === "screen-spec") window.LingoScreenSpec.render();
-    if (route === "screen-spec-review") window.LingoScreenSpec.renderReview();
+    if (route === "screen-spec") {
+      const renderScreenSpec = window.LingoScreenSpec?.render;
+      if (typeof renderScreenSpec !== "function") {
+        const root = document.getElementById("view-screen-spec");
+        root?.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "help",
+          textContent: "화면설계서를 불러오지 못했습니다. 페이지를 새로고침해 주세요."
+        }));
+      } else {
+        try {
+          Promise.resolve(renderScreenSpec()).catch((error) => {
+            const root = document.getElementById("view-screen-spec");
+            root?.replaceChildren(Object.assign(document.createElement("p"), {
+              className: "help",
+              textContent: "화면설계서를 불러오지 못했습니다. 페이지를 새로고침해 주세요."
+            }));
+          });
+        } catch (error) {
+          const root = document.getElementById("view-screen-spec");
+          root?.replaceChildren(Object.assign(document.createElement("p"), {
+            className: "help",
+            textContent: "화면설계서를 불러오지 못했습니다. 페이지를 새로고침해 주세요."
+          }));
+        }
+      }
+    }
+    if (route === "screen-spec-review") {
+      activeReviewTarget = buildScreenReviewTarget();
+      renderScreenReviewDocument(activeReviewTarget);
+      renderReviews($(".tab[aria-selected='true']")?.dataset.role || "기획자");
+    }
     if (route === "role-review") {
       renderDocument();
       activateReviewTarget();
@@ -558,8 +1010,23 @@
     const form = document.getElementById("addTaskForm");
 
     const openModal = () => {
-      if (modal) modal.style.display = "block";
-      if (backdrop) backdrop.style.display = "block";
+      if (backdrop) {
+        backdrop.style.display = "block";
+        backdrop.style.zIndex = "1000";
+        backdrop.style.pointerEvents = "auto";
+      }
+      if (modal) {
+        modal.style.display = "block";
+        modal.style.zIndex = "1001";
+        modal.style.pointerEvents = "auto";
+        modal.removeAttribute("inert");
+        modal.setAttribute("aria-hidden", "false");
+        modal.querySelectorAll("input, textarea, select, button").forEach((control) => {
+          control.disabled = false;
+          control.removeAttribute("inert");
+          control.style.pointerEvents = "auto";
+        });
+      }
       const nameInput = document.getElementById("newTaskName");
       if (nameInput) {
         nameInput.value = "";
@@ -570,6 +1037,9 @@
     const closeModal = () => {
       if (modal) modal.style.display = "none";
       if (backdrop) backdrop.style.display = "none";
+      if (modal) modal.style.removeProperty("pointer-events");
+      if (backdrop) backdrop.style.removeProperty("pointer-events");
+      if (modal) modal.setAttribute("aria-hidden", "true");
       if (form) form.reset();
     };
 
@@ -1478,7 +1948,7 @@
             ? [{ intent: "screen", label: "화면설계서 생성", className: "primary-btn" }]
             : [
                 { intent: "review", label: "관점별 검토", className: "primary-btn" },
-                { intent: "handoff", label: "업무전달 준비", className: "ghost-btn" }
+                { intent: "handoff", label: "업무전달 준비", className: "tonal-btn" }
               ];
       container.style.display = "flex";
       container.innerHTML = `
@@ -2387,16 +2857,39 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
   function renderDocument() {
     const s = state();
     const doc = s.document;
-    window.LingoScreenSpec.renderDocumentNavigation();
+    window.LingoScreenSpec?.renderDocumentNavigation?.();
     const targets = $$("#documentBodyDraft, #documentBodyReview, .document-body");
+    if (!doc || typeof doc !== "object") {
+      const documentExportMenu = document.querySelector('[data-export-document-type="document"]');
+      if (documentExportMenu) documentExportMenu.hidden = true;
+      setText("[data-doc-title]", "문서가 없습니다.");
+      setText("[data-doc-version]", "v1.0");
+      targets.forEach((body) => {
+        body.innerHTML = '<p class="help" role="status">현재 프로젝트의 문서 정보를 불러오지 못했습니다. 문서 탭을 다시 선택해 주세요.</p>';
+      });
+      return;
+    }
     const isGenerating = doc.status === "AI 초안 생성 중";
     const hasPRD = hasPrdContent(doc);
     const requestedPrdView = doc.prdInterview?.view;
     const prdView = isGenerating ? "generating" : (hasPRD && requestedPrdView !== "intake" ? "draft" : "intake");
     const isPrdIntake = doc.docType === "PRD" && prdView === "intake";
     if (isPrdIntake) trackPrdIntakeOpened();
-    const hasDocument = Boolean(doc.title && (doc.markdownContent || doc.sections?.overview));
+    const hasStoredDocumentContent = Boolean(
+      String(doc.markdownContent || "").trim() ||
+      String(doc.renderedHtml || "").trim() ||
+      String(doc.sections?.overview || "").trim() ||
+      doc.sections?.requirements?.length ||
+      doc.sections?.exceptions?.length ||
+      String(doc.sections?.flow || "").trim() ||
+      String(doc.sections?.done || "").trim()
+    );
+    const hasDocument = Boolean(doc.title && hasStoredDocumentContent);
     const isCompleted = hasDocument && !isPrdIntake && !isGenerating && doc.status !== "초안 작성 중";
+    const documentExportMenu = document.querySelector('[data-export-document-type="document"]');
+    if (documentExportMenu) {
+      documentExportMenu.hidden = !(hasDocument && !isPrdIntake && !isGenerating && !String(doc.status || "").includes("실패"));
+    }
     const interview = doc.prdInterview || {};
     const aiSubtitle = $("#aiDocSubtitle");
     const aiProgress = $("#aiDocProgress");
@@ -2550,7 +3043,6 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     setText("[data-doc-title]", doc.title);
     setText("[data-doc-version]", doc.version);
 
-    const reviewCtaBtn = `<button class="button primary-btn" type="button" data-review-start style="margin-left:auto; padding:6px 14px; font-size:13px; border-radius:10px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><span>관점별 검토 시작하기</span><span aria-hidden="true">→</span></button>`;
     const newPrdVersionBtn = doc.docType === "PRD"
       ? `<button class="button ghost-btn" type="button" data-new-prd-version style="padding:6px 12px; font-size:13px; border-radius:10px;">새 PRD 버전 만들기</button>`
       : "";
@@ -2642,7 +3134,6 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           ${editStatusBadge}
           <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
             ${newPrdVersionBtn}
-            ${reviewCtaBtn}
           </div>
         </div>
         <!-- 1. 비주얼 인라인 직접 편집 에디터 (Notion 방식: 본문 어디든 클릭해서 바로 수정) -->
@@ -2661,7 +3152,6 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           <span class="status-pill">문서 버전 ${doc.version}</span>
           <span class="status-pill">AI 생성 · 사용자 검토 필요</span>
           ${editStatusBadge}
-          ${reviewCtaBtn}
         </div>
         <div class="doc-inline-editor" id="docInlineEditor" contenteditable="true" spellcheck="false" title="클릭하여 내용을 직접 수정할 수 있습니다">
           <h2>01. 기능 개요</h2><p>${doc.sections.overview}</p>
@@ -4687,7 +5177,7 @@ ${currentPathStr}
       $$(".tab").forEach((item) => item.setAttribute("aria-selected", "false"));
       tab.setAttribute("aria-selected", "true");
       renderReviews(tab.dataset.role);
-      requestRoleReview(tab.dataset.role);
+      if (!activeReviewTarget) requestRoleReview(tab.dataset.role);
     }));
   }
 
@@ -4805,8 +5295,8 @@ ${currentPathStr}
   function renderReviews(role) {
     const list = $("#reviewList");
     if (!list) return;
-    const activeDocument = state().document || {};
-    const allReviews = state().reviews || [];
+    const activeDocument = reviewTargetDocument();
+    const allReviews = reviewTargetItems();
     const items = allReviews.filter((item) => item.role === role && reviewMatchesDocument(item, activeDocument));
 
     // Update tab badges for unapplied count in role-review view
@@ -4893,7 +5383,7 @@ ${currentPathStr}
 
   async function requestAlternativeReview(id, userDirection, button) {
     const s = state();
-    const item = (s.reviews || []).find((review) => review.id === id);
+    const item = reviewTargetItems().find((review) => review.id === id);
     if (!item) return;
     const live = $("#reviewLive");
     button.disabled = true;
@@ -4931,6 +5421,19 @@ ${currentPathStr}
   }
 
   function applyReview(id, customText) {
+    if (activeReviewTarget?.kind === "screen_spec") {
+      const item = activeReviewTarget.reviews.find((review) => review.id === id);
+      if (!item) return;
+      item.applied = true;
+      if (customText) item.suggestion = customText;
+      renderReviews(item.role);
+      const live = $("#reviewLive");
+      if (live) {
+        live.textContent = "✓ 선택하신 검토 의견이 화면설계서 Review에 반영되었습니다.";
+        live.className = "help status-pill success";
+      }
+      return;
+    }
     save((draft) => {
       const item = draft.reviews.find((review) => review.id === id);
       if (!item) return;
@@ -5412,6 +5915,7 @@ ${currentPathStr}
     initReview();
     initTasks();
     initHandoff();
+    initDocumentExport();
 
     // Hash change event listener
     window.addEventListener("hashchange", handleRoute);
