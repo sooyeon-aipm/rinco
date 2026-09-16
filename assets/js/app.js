@@ -356,7 +356,7 @@
 
     // Store tasks normalized
     if (s.tasks && Array.isArray(s.tasks) && s.tasks.length > 0) {
-      s.tasks.filter(t => t.dbId && t.projectId === s.project?.id).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).forEach((t, idx) => {
+      s.tasks.filter(t => t.projectId === s.project?.id).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).forEach((t, idx) => {
         const initial = typeof t.assignee === "object" ? t.assignee.initial : (t.owner || "미지정");
         const sourceName = typeof t.source === "object" ? t.source.name : (t.source || s.project?.name || "현재 프로젝트");
         const sourceColor = typeof t.source === "object" ? (t.source.themeColor || "green") : (idx % 2 === 0 ? "green" : "purple");
@@ -2194,7 +2194,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       });
     list.innerHTML = `
       <li class="help" style="margin-bottom:8px;">✓ ${escapeHTML(doc.version || "v1.0")} 현재 버전 · 자동 저장</li>
-      ${archived.map((item) => `<li style="margin-bottom:6px;"><button class="button ghost-btn" type="button" data-open-prd-version="${escapeHTML(item.version)}" style="width:100%; justify-content:flex-start; padding:7px 10px;">${escapeHTML(item.version)} 열기 · ${escapeHTML(item.title || "PRD")}</button></li>`).join("")}
+      ${archived.slice(0, 2).map((item) => `<li style="margin-bottom:6px;"><button class="button ghost-btn" type="button" data-open-prd-version="${escapeHTML(item.version)}" style="width:100%; justify-content:flex-start; padding:7px 10px;">${escapeHTML(item.version)} 열기 · ${escapeHTML(item.title || "PRD")}</button></li>`).join("")}
     `;
     list.querySelectorAll("[data-open-prd-version]").forEach((button) => {
       button.addEventListener("click", () => openPrdVersion(button.dataset.openPrdVersion));

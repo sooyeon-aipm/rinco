@@ -17,7 +17,9 @@
     error = "";
     render();
     try {
-      const loaded = await window.LingoSupabase.listTasks(id);
+      const loaded = window.LingoSupabase?.getUser?.()
+        ? await window.LingoSupabase.listTasks(id)
+        : (state().tasks || []).filter((task) => task.projectId === id);
       if (version !== requestVersion || id !== state().project?.id) return;
       rows = loaded;
       const latest = state();
@@ -39,7 +41,9 @@
   function render() {
     const list = $("#taskList"), board = $("#taskBoard");
     if (!list || !board) return;
-    const current = projectId === state().project?.id ? rows : [];
+    const current = projectId === state().project?.id
+      ? (state().tasks || []).filter((task) => task.projectId === state().project?.id)
+      : [];
     $("#summaryTotal").textContent = String(current.length);
     $("#summaryPending").textContent = String(current.filter(t => t.status !== "완료").length);
     $("#summaryDone").textContent = String(current.filter(t => t.status === "완료").length);
