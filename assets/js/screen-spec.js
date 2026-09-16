@@ -120,9 +120,12 @@
   function requestDocuments(state) {
     return types.map((type) => {
       const doc = getDocument(state, type);
+      const traceRefs = (doc?.sections?.requirements || [])
+        .map(item => String(item.id || "").trim())
+        .filter(id => /^(REQ|FEAT)-\d+$/i.test(id));
       return {
         ref: sourceRef(type, doc), type, documentId: doc.id || null,
-        version: doc.version || null, title: doc.title, content: documentContent(doc)
+        version: doc.version || null, title: doc.title, traceRefs, content: documentContent(doc)
       };
     });
   }
@@ -164,9 +167,12 @@
       });
       const rawScreens = result?.data?.screens;
       if (!Array.isArray(rawScreens) || !rawScreens.length) throw new Error("AI가 화면 후보를 반환하지 않았습니다.");
-      const allowedRefs = new Set(documents.map(doc => doc.ref));
+      const allowedRefs = new Set(documents.flatMap(doc => [doc.ref, ...(doc.traceRefs || [])]));
       const screens = rawScreens.map((screen, index) => ({
         id: crypto.randomUUID(), order: index + 1, included: true,
+        traceId: /^SCR-\d+$/i.test(String(screen.traceId || ""))
+          ? String(screen.traceId).toUpperCase()
+          : `SCR-${String(index + 1).padStart(3, "0")}`,
         name: String(screen.name || "").trim(), purpose: String(screen.purpose || "").trim(),
         path: String(screen.path || "").trim(),
         sourceRefs: Array.isArray(screen.sourceRefs) ? screen.sourceRefs.filter(ref => allowedRefs.has(ref)) : []
@@ -267,6 +273,7 @@
       mode: "generate",
       scope: {
         id: selected.id,
+        traceId: selected.traceId || "",
         name: selected.name,
         path: selected.path || "",
         width: 390,
@@ -274,7 +281,7 @@
         purpose: selected.purpose || ""
       },
       sources: generationSources(state, selected),
-      screenIndex: proposal.screens.filter(screen => screen.included).map(screen => ({ id: screen.id, name: screen.name, path: screen.path })),
+      screenIndex: proposal.screens.filter(screen => screen.included).map(screen => ({ id: screen.id, traceId: screen.traceId || "", name: screen.name, path: screen.path })),
       presentationContract: {
         target: "mobile-product-screen-only",
         style: "Rinco 390px black-and-white low-fidelity wireframe",
@@ -401,6 +408,12 @@
     const state = window.LingoStore.get();
     const flow = flowState(state);
     const step = type === "기능정의서" ? flow.feature : flow.screen;
+    if (type === "화면설계서" && !step.available && flow.prd.exists && !flow.feature.exists) {
+      state.documentFlow = { ...(state.documentFlow || {}), pendingTarget: "screen-spec" };
+      window.LingoStore.set(state);
+      showGenerationConfirm("기능정의서");
+      return;
+    }
     if (!step.available) return;
     if (step.exists) {
       if (type === "기능정의서") openDocument(type);
@@ -471,7 +484,7 @@
     select.setAttribute("aria-label", "화면 선택");
     if (!included.length) select.append(element("option", "확정된 화면 없음"));
     included.forEach(screen => {
-      const option = element("option", screen.name);
+      const option = element("option", `${screen.traceId ? `${screen.traceId} · ` : ""}${screen.name}`);
       option.value = screen.id;
       option.selected = screen.id === selectedId;
       select.append(option);
@@ -487,7 +500,7 @@
     const selectField = element("label", "", "ss-context-select");
     selectField.append(element("span", "현재 화면", "ss-context-label"), select);
     const contextMeta = element("div", "", "ss-context-meta");
-    [["현재 위치", `${index + 1} / ${included.length}`], ["버전", info.version || "v1.0"], ["경로", info.path || "미정"]].forEach(([label, value]) => {
+    [["추적 ID", selected?.traceId || "미정"], ["현재 위치", `${index + 1} / ${included.length}`], ["버전", info.version || "v1.0"], ["경로", info.path || "미정"]].forEach(([label, value]) => {
       const item = element("span", "", "ss-context-item");
       item.append(element("small", label), element("strong", value));
       contextMeta.append(item);
@@ -824,7 +837,8 @@
         label.append(input);
         fields.append(label);
       });
-      const refs = element("p", screen.sourceRefs.length ? `근거: ${screen.sourceRefs.join(", ")}` : "근거 문서 참조 없음", "help screen-source-refs");
+      const refs = element("p", screen.sourceRefs.length ? `${screen.traceId} · 근거: ${screen.sourceRefs.join(", ")}` : `${screen.traceId} · 근거 문서 참조 없음`, "help screen-source-refs");
+      fields.append(refs);
       item.append(includeLabel, fields, order);
       list.append(item);
     });

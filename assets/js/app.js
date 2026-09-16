@@ -1144,7 +1144,9 @@
     }
 
     async function saveGeneratedDocument(docType, data) {
+      let continueToScreenSpec = false;
       const generatedState = save((draft) => {
+        const isFeatureSpec = docType === "기능명세서" || docType === "기능정의서";
         const currentType = draft.document?.docType || "PRD";
         if (currentType === "PRD" && data && docType !== "PRD") {
           draft.prdDocument = structuredClone(draft.document);
@@ -1160,7 +1162,10 @@
             confirmed: false
           }))
           : (data.requirements || []).map((item, index) => ({
-            id: item.id || `REQ-${String(index + 1).padStart(2, "0")}`,
+            id: item.id || `${isFeatureSpec ? "FEAT" : "REQ"}-${String(index + 1).padStart(3, "0")}`,
+            sourceRequirementIds: Array.isArray(item.sourceRequirementIds)
+              ? item.sourceRequirementIds.filter(id => /^REQ-\d+$/i.test(String(id)))
+              : [],
             title: item.title || `요구사항 ${index + 1}`,
             body: item.description || item.body || [item.condition, item.behavior, item.expectedResult].filter(Boolean).join(" · "),
             priority: item.priority || "필수 (Must)",
@@ -1183,12 +1188,19 @@
           draft.document.prdInterview = { ...draft.document.prdInterview, view: "draft" };
           draft.prdDocument = structuredClone(draft.document);
         }
+        if (isFeatureSpec && draft.documentFlow?.pendingTarget === "screen-spec") {
+          continueToScreenSpec = true;
+          draft.documentFlow.pendingTarget = null;
+        }
       });
       if (docType === "PRD" && window.LingoSupabase?.getUser?.()) {
         await window.LingoSupabase.syncState(generatedState);
       }
       navigate("document-draft");
       renderDocument();
+      if (continueToScreenSpec) {
+        await window.LingoScreenSpec?.startScreenSpecGeneration?.();
+      }
     }
 
     async function triggerDocumentGeneration(docType, userPromptText, btnElement) {
@@ -4346,9 +4358,11 @@ ${currentPathStr}
               save((draft) => {
                 if (!draft.document.sections) draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
                 const reqs = draft.document.sections.requirements || (draft.document.sections.requirements = []);
-                const newId = `REQ-0${reqs.length + 1}`;
+                const isFeatureSpec = draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서";
+                const newId = `${isFeatureSpec ? "FEAT" : "REQ"}-${String(reqs.length + 1).padStart(3, "0")}`;
                 reqs.push({
                   id: newId,
+                  sourceRequirementIds: [],
                   title: `AI 반영: ${text.slice(0, 20)}`,
                   body: fullText || text,
                   confirmed: true

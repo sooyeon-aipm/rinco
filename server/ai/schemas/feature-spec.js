@@ -17,8 +17,16 @@ const OUTPUT_SCHEMA = Object.freeze({
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["id", "title", "condition", "behavior", "expectedResult", "confirmed"],
-          properties: { id: { type: "string" }, title: { type: "string" }, condition: { type: "string" }, behavior: { type: "string" }, expectedResult: { type: "string" }, confirmed: { type: "boolean" } }
+          required: ["id", "sourceRequirementIds", "title", "condition", "behavior", "expectedResult", "confirmed"],
+          properties: {
+            id: { type: "string", description: "기능 추적 ID (FEAT-###)" },
+            sourceRequirementIds: { type: "array", items: { type: "string" }, description: "근거 PRD 요구사항 ID (REQ-###)" },
+            title: { type: "string" },
+            condition: { type: "string" },
+            behavior: { type: "string" },
+            expectedResult: { type: "string" },
+            confirmed: { type: "boolean" }
+          }
         }
       },
       states: { type: "array", items: { type: "object" } },

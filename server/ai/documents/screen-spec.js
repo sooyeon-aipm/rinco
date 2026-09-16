@@ -11,7 +11,7 @@ module.exports = {
 
 모바일에서 읽히는 세로 흐름과 상단·하단 액션 패턴을 사용한다. 모든 UI는 390px 안에 들어와야 하며 가로 스크롤을 만들지 않는다. 흰색·검정·회색과 1px 선을 중심으로 표현하고 그라디언트, 그림자, 장식 이미지, 화려한 색상, 하이파이 스타일을 사용하지 않는다. 화면정보 표, Description 패널, Rinco 에디터 UI는 screen.html 안에 만들지 않는다.
 
-screenInfo.name/id/path/version과 screen.width는 scope 값을 그대로 사용한다. 입력값이 없으면 임의로 만들지 않고 빈 문자열로 둔다. screen.html은 data-screen-id="화면ID"가 있는 단일 제품 화면 조각으로 반환한다. html/head/body/style/script/iframe, 이벤트 속성, 실행 코드, 외부 주소와 외부 이미지는 넣지 않는다. CSS는 data-screen-id 아래로 범위를 제한하고, 최상위 화면은 width:100%, max-width:390px, box-sizing:border-box를 적용한다. 전역 선택자, 외부 로딩, position:fixed, 고정 min-width, 가로로 긴 표를 사용하지 않는다.
+screenInfo.name/id/path/version과 screen.width는 scope 값을 그대로 사용한다. scope.traceId는 SCR-### 추적 ID이며 화면 설명의 sourceRefs에는 입력으로 제공된 FEAT-### 또는 REQ-###만 사용한다. 입력값이 없으면 임의로 만들지 않고 빈 문자열로 둔다. screen.html은 data-screen-id="화면ID"가 있는 단일 제품 화면 조각으로 반환한다. html/head/body/style/script/iframe, 이벤트 속성, 실행 코드, 외부 주소와 외부 이미지는 넣지 않는다. CSS는 data-screen-id 아래로 범위를 제한하고, 최상위 화면은 width:100%, max-width:390px, box-sizing:border-box를 적용한다. 전역 선택자, 외부 로딩, position:fixed, 고정 min-width, 가로로 긴 표를 사용하지 않는다.
 
 설명이 필요한 주요 UI 블록에 data-spec-id와 data-spec-label을 함께 넣는다. data-spec-id는 descriptions.elementId, data-spec-label은 descriptions.label과 정확히 일치해야 한다. 작은 텍스트나 버튼 자체가 아니라 이를 감싸는 의미 있는 블록에 번호를 붙인다. 번호는 1, 2, 2a, 2b, 3처럼 위계를 표현하고 중복하지 않는다. 번호 표시는 Rinco 렌더러가 data-spec-label로 그리므로 HTML 자식 요소나 CSS ::before/::after로 별도의 숫자 배지·라벨을 만들지 않는다. 번호가 왼쪽 위에 표시되어도 내용과 겹치지 않도록 상단 여백과 영역 경계를 확보한다. descriptions는 화면 이해와 동작 설명에 필요한 항목만 최대 12개 만든다.
 

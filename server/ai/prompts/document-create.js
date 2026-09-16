@@ -1,4 +1,5 @@
 const { FEATURE_KEYS } = require("../feature-registry");
+const { RINCO_WORKFLOW_CONTRACT } = require("./workflow-contract");
 
 const DOCUMENT_CREATE_PROMPT = `
 FEATURE: DOCUMENT CREATE AI
@@ -15,6 +16,8 @@ FEATURE: DOCUMENT CREATE AI
 - 제안 내용은 확정 요구사항이나 결정사항으로 섞지 않는다.
 - 문서 간 연결이 필요한 경우 관련 요구사항, 화면, 태스크 또는 검토 항목을 식별 가능한 형태로 참조한다.
 - 선택된 documentType이 없거나 지원되지 않으면 문서를 생성하지 말고 지원 타입을 안내한다.
+
+${RINCO_WORKFLOW_CONTRACT}
 `.trim();
 
 module.exports = { key: FEATURE_KEYS.DOCUMENT_CREATE, prompt: DOCUMENT_CREATE_PROMPT };

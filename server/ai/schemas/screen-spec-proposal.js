@@ -12,8 +12,9 @@ const OUTPUT_SCHEMA = Object.freeze({
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["name", "purpose", "path", "sourceRefs"],
+          required: ["traceId", "name", "purpose", "path", "sourceRefs"],
           properties: {
+            traceId: { type: "string", description: "화면 추적 ID (SCR-###)" },
             name: { type: "string" },
             purpose: { type: "string" },
             path: { type: "string" },

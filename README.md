@@ -1,5 +1,9 @@
 # 링코 웹 애플리케이션
 
+## 제품 구조 기준
+
+문서 연결, 사용자 흐름, IA의 기준 자료는 [docs/architecture](./docs/architecture/README.md)에 있습니다. 문서 추적 경로는 `REQ → FEAT → SCR`을 사용합니다.
+
 ## 실행
 
 ```bash
