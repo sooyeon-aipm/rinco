@@ -1579,22 +1579,40 @@
     }
 
     function hasCompletePrdIntake(source = state()) {
-      return Boolean(getProjectChatInterview(source)) || Object.values(getPrdIntakeAnswers(source)).every(Boolean);
+      return Object.values(getPrdIntakeAnswers(source)).every(Boolean);
     }
 
     function buildPrdInterviewPrompt(source = state()) {
       const project = source.project || {};
       const roles = (source.user?.roles || [source.user?.role]).filter(Boolean).join(", ") || "미정";
-      const projectChatInterview = getProjectChatInterview(source);
-      if (projectChatInterview) {
-        const transcript = projectChatInterview.messages
-          .map((message) => `${message.role === "assistant" ? "AI 질문·응답" : "사용자 답변"}: ${String(message.body).trim()}`)
-          .join("\n\n");
-        return `[프로젝트 홈 AI 인터뷰]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${roles}\n\n${transcript}\n\n위 인터뷰에서 확인된 사실만 사용해 18개 구획 PRD 초안을 작성해줘. 확인되지 않은 내용은 추정하지 말고 미결 질문으로 남겨줘.`;
-      }
       const answers = getPrdIntakeAnswers(source);
       const responseText = PRD_INTAKE_QUESTIONS.map((question, index) => `${index + 1}. ${question.label}\n답변: ${answers[question.id]}`).join("\n\n");
       return `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${roles}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘.`;
+    }
+
+    function syncPrdAnswerFromAgent(userAnswer, aiAnswer = "") {
+      const current = state();
+      const doc = current.document;
+      if (doc?.docType !== "PRD" || hasPrdContent(doc) || doc.prdInterview?.view !== "intake") return;
+      const answers = doc.prdInterview?.answers || {};
+      const nextQuestion = PRD_INTAKE_QUESTIONS.find((question) => !String(answers[question.id] || "").trim());
+      if (!nextQuestion) return;
+      save((draft) => {
+        const interview = draft.document.prdInterview || {};
+        const messages = Array.isArray(interview.projectChatInterview?.messages)
+          ? interview.projectChatInterview.messages
+          : [];
+        draft.document.prdInterview = {
+          ...interview,
+          answers: { ...(interview.answers || {}), [nextQuestion.id]: userAnswer },
+          projectChatInterview: {
+            conversationId: homeConversationId || null,
+            messages: [...messages, { role: "user", body: userAnswer }, ...(aiAnswer ? [{ role: "assistant", body: aiAnswer }] : [])].slice(-10)
+          },
+          view: "intake"
+        };
+      });
+      if (getActiveRoute() === "document-draft") renderDocument();
     }
 
     function isPrdCreationRequest(text) {
@@ -2122,6 +2140,9 @@
 
       const currentDoc = s.document || {};
       const activeRoute = getActiveRoute();
+      const nextPrdQuestion = currentDoc.docType === "PRD" && currentDoc.prdInterview?.view === "intake"
+        ? PRD_INTAKE_QUESTIONS.find((question) => !String(currentDoc.prdInterview?.answers?.[question.id] || "").trim())
+        : null;
       const currentScreenContext = activeRoute === "screen-spec" ? screenSpecAgentContext(s) : null;
       const docContext = (activeRoute === "document-draft" && currentDoc.title)
         ? `\n\n[현재 열람/편집 중인 문서 정보]\n- 문서 종류: ${currentDoc.docType || "PRD"}\n- 문서 제목: ${currentDoc.title}\n- 현재 목차/구획: 18개 구획 표준 Base PRD가 메인 화면에 로드되어 있음.\n사용자가 특정 구획이나 내용 수정을 요청하면 구체적인 가이드와 수정안을 제시하라.`
@@ -2130,7 +2151,7 @@
           : "";
 
       const systemPrompt = `너는 AI 협업 워크스페이스 '링코(Lingo)'의 수석 프로덕트 컨설턴트야.
-현재 프로젝트 정보: 프로젝트명 "${s.project.name || ''}", 목표 "${s.project.goal || ''}".${docContext}
+현재 프로젝트 정보: 프로젝트명 "${s.project.name || ''}", 목표 "${s.project.goal || ''}".${docContext}${nextPrdQuestion ? `\n\n[PRD 핵심 정보 입력 진행 중]\n사용자의 다음 답변은 문서 창의 다음 항목에 자동 반영된다. 현재 확인할 항목: ${nextPrdQuestion.label}\n이 항목을 이해하기 쉽게 한 번에 질문하고, 답변을 받으면 다음 항목을 안내하라.` : ""}
 
 [링코 표준 Base PRD 스펙 (18개 구획)]
 당신은 링코의 '18개 구획 표준 Base PRD' 구조를 이미 완벽히 알고 있다:
@@ -2175,6 +2196,7 @@
                   { role: "assistant", body: answer }
                 );
               }
+              syncPrdAnswerFromAgent(userPrompt, answer);
               if (actionChips) appendActionChips(actionChips, userPrompt);
               scrollToBottom();
             },
@@ -2193,6 +2215,7 @@
             onDone: () => {
               const answer = extractAiAnswer(currentAiAnswer);
               if (aiBody && answer) aiBody.innerHTML = renderMarkdownHTML(answer);
+              syncPrdAnswerFromAgent(userPrompt, answer);
               if (actionChips) appendActionChips(actionChips, userPrompt);
               scrollToBottom();
             },
@@ -3045,51 +3068,19 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           return;
         }
         if (!isPrdIntake) return;
-        const projectChatMessages = Array.isArray(interview.projectChatInterview?.messages)
-          ? interview.projectChatInterview.messages.filter((message) => message?.role && String(message.body || "").trim())
-          : [];
-        const projectChatInterview = projectChatMessages.length >= 2
-          ? { ...interview.projectChatInterview, messages: projectChatMessages }
-          : null;
         const answerValues = interview.answers || {};
         const completedAnswerCount = PRD_INTAKE_QUESTIONS.filter((question) => String(answerValues[question.id] || "").trim()).length;
-        if (projectChatInterview) {
-          const answerCount = projectChatInterview.messages.filter((message) => message.role === "user").length;
-          body.innerHTML = `
-          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>인터뷰 내용 연결됨</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
-          <div class="prd-intake-content">
-              <h3>에이전트 대화로 PRD를 생성할 준비가 됐어요</h3>
-              <p class="help">에이전트 창에서 <strong>주 사용자와 문제, 성공 기준, 사용 흐름, MVP 기능, 제약사항</strong>을 알려주세요. 현재 답변 ${answerCount}건을 PRD 초안에 반영합니다.</p>
-              <p class="help">입력이 끝났다면 아래 버튼을 눌러 PRD 초안을 생성하세요. 확인되지 않은 내용은 미결 질문으로 남습니다.</p>
-              <button class="button primary-btn prd-project-interview-submit" type="button">PRD 초안 생성</button>
-            </div>`;
-          return;
-        }
         body.innerHTML = `
-          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 정보 확인</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>에이전트 답변 자동 반영</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
           <div class="prd-intake-content">
             <h3>PRD에 필요한 핵심 정보를 입력해 주세요</h3>
-            <p class="help">아래 5개 질문에 답하면 AI가 PRD 초안을 생성합니다. 모르는 항목은 ‘미정’이라고 입력해도 됩니다.</p>
+            <p class="help">왼쪽 에이전트에 답변하면 아래 빈 항목부터 자동으로 채워집니다. 필요하면 이곳에서 직접 수정하세요.</p>
             <form class="prd-interview-form">
               ${PRD_INTAKE_QUESTIONS.map((question, index) => `<label class="field"><span class="label">${index + 1}. ${question.label}</span><textarea class="textarea" name="${question.id}" rows="2" required placeholder="간단히 입력해 주세요.">${escapeHTML(answerValues[question.id] || "")}</textarea><span class="prd-field-validation" data-prd-validation="${question.id}" aria-live="polite"></span></label>`).join("")}
               <p class="prd-intake-validation-summary" aria-live="polite">5개 질문을 모두 입력하면 PRD를 생성할 수 있습니다. (${completedAnswerCount}/5)</p>
               <button class="button primary-btn prd-interview-submit" type="submit" ${completedAnswerCount < PRD_INTAKE_QUESTIONS.length ? "disabled" : ""}>PRD 생성</button>
             </form>
           </div>`;
-      });
-
-      $$(".prd-project-interview-submit").forEach((button) => {
-        button.addEventListener("click", () => {
-          const currentState = state();
-          const projectId = currentState.project?.id || "";
-          pendingPrdIntakeAttemptId = crypto.randomUUID();
-          trackUtEvent("prd_intake_submitted", {
-            projectId,
-            attemptId: pendingPrdIntakeAttemptId,
-            metadata: { answered_count: getProjectChatInterview(currentState)?.messages.filter((message) => message.role === "user").length || 0 }
-          });
-          window.LingoGenerateDocument?.("PRD", buildPrdInterviewPrompt(currentState), button);
-        });
       });
 
       $$(".prd-interview-form").forEach((form) => {
