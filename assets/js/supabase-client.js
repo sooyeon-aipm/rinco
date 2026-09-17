@@ -206,6 +206,51 @@
     location.assign(`${baseUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`);
   }
 
+  async function signInWithPassword(email, password) {
+    if (!configured()) throw new Error("Supabase 환경 설정이 필요합니다.");
+    const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.access_token) {
+      throw new Error(data?.error_description || data?.msg || "이메일 또는 비밀번호를 확인해주세요.");
+    }
+    persistSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || "",
+      expires_at: Date.now() + Number(data.expires_in || 3600) * 1000
+    });
+    user = await request("/auth/v1/user");
+    window.LingoAuthUi?.refresh?.();
+    return user;
+  }
+
+  async function signUpWithPassword(email, password) {
+    if (!configured()) throw new Error("Supabase 환경 설정이 필요합니다.");
+    const response = await fetch(`${baseUrl}/auth/v1/signup`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error_description || data?.msg || "회원가입에 실패했습니다.");
+    }
+    if (data?.access_token) {
+      persistSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        expires_at: Date.now() + Number(data.expires_in || 3600) * 1000
+      });
+      user = data.user || await request("/auth/v1/user");
+      window.LingoAuthUi?.refresh?.();
+      return { user, requiresEmailConfirmation: false };
+    }
+    return { user: data?.user || null, requiresEmailConfirmation: true };
+  }
+
   async function signOut() {
     if (session?.access_token) {
       await request("/auth/v1/logout", { method: "POST" }).catch(() => null);
@@ -509,5 +554,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
 })();

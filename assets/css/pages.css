@@ -2300,6 +2300,16 @@ body[data-route="onboarding-role"] #main {
   animation: prd-loading-spin 0.8s linear infinite;
 }
 
+.document-review-highlight {
+  animation: document-review-highlight 1.8s ease-out;
+  border-radius: 8px;
+}
+
+@keyframes document-review-highlight {
+  0%, 55% { background: #fff3b8; box-shadow: 0 0 0 4px rgba(245, 190, 0, .25); }
+  100% { background: transparent; box-shadow: none; }
+}
+
 @keyframes prd-loading-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1024px) {

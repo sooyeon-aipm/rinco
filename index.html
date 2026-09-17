@@ -17,10 +17,25 @@
       <span>링코</span>
     </a>
     <div class="auth-actions" data-auth-actions>
+      <button class="button ghost" type="button" data-auth-open>이메일 로그인/회원가입</button>
       <button class="button ghost" type="button" data-google-login>Google로 시작하기</button>
       <button class="button ghost" type="button" data-sign-out hidden>로그아웃</button>
     </div>
   </header>
+
+  <dialog class="modal auth-modal" data-auth-modal aria-labelledby="authModalTitle">
+    <header class="modal-header">
+      <h2 id="authModalTitle">이메일 로그인</h2>
+      <button class="button ghost-btn" type="button" data-auth-close aria-label="인증 창 닫기">닫기</button>
+    </header>
+    <form class="modal-body auth-form" data-auth-form>
+      <label>이메일<input type="email" name="email" autocomplete="email" required></label>
+      <label>비밀번호<input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
+      <p class="help" data-auth-status role="status"></p>
+      <button class="button primary-btn" type="submit" data-auth-submit>로그인</button>
+      <button class="button ghost" type="button" data-auth-toggle>회원가입으로 전환</button>
+    </form>
+  </dialog>
 
   <div class="app-shell" data-app-frame id="appFrame">
     <a class="skip-link" href="#main">본문 바로가기</a>

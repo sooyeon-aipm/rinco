@@ -129,13 +129,56 @@
   }
 
   function bindAuth() {
+    const authOpenButton = document.querySelector("[data-auth-open]");
     const loginButton = document.querySelector("[data-google-login]");
     const signOutButton = document.querySelector("[data-sign-out]");
+    const authModal = document.querySelector("[data-auth-modal]");
+    const authForm = document.querySelector("[data-auth-form]");
+    const authToggle = document.querySelector("[data-auth-toggle]");
+    const authTitle = document.getElementById("authModalTitle");
+    const authSubmit = document.querySelector("[data-auth-submit]");
+    const authStatus = document.querySelector("[data-auth-status]");
+    let signUpMode = false;
     const refresh = () => {
       const signedIn = Boolean(window.LingoSupabase?.getUser());
+      if (authOpenButton) authOpenButton.hidden = signedIn;
       if (loginButton) loginButton.hidden = signedIn;
       if (signOutButton) signOutButton.hidden = !signedIn;
     };
+    authOpenButton?.addEventListener("click", () => {
+      authStatus.textContent = "";
+      authModal?.showModal();
+    });
+    document.querySelector("[data-auth-close]")?.addEventListener("click", () => authModal?.close());
+    authToggle?.addEventListener("click", () => {
+      signUpMode = !signUpMode;
+      authTitle.textContent = signUpMode ? "이메일 회원가입" : "이메일 로그인";
+      authSubmit.textContent = signUpMode ? "회원가입" : "로그인";
+      authToggle.textContent = signUpMode ? "로그인으로 전환" : "회원가입으로 전환";
+      authForm.querySelector("[name=password]")?.setAttribute("autocomplete", signUpMode ? "new-password" : "current-password");
+      authStatus.textContent = "";
+    });
+    authForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const formData = new FormData(authForm);
+      authSubmit.disabled = true;
+      authStatus.textContent = signUpMode ? "회원가입 처리 중..." : "로그인 처리 중...";
+      try {
+        if (signUpMode) {
+          const result = await window.LingoSupabase.signUpWithPassword(formData.get("email"), formData.get("password"));
+          authStatus.textContent = result.requiresEmailConfirmation ? "가입 확인 이메일을 발송했습니다. 이메일 확인 후 로그인해주세요." : "회원가입이 완료되었습니다.";
+          if (!result.requiresEmailConfirmation) authModal?.close();
+        } else {
+          await window.LingoSupabase.signInWithPassword(formData.get("email"), formData.get("password"));
+          authModal?.close();
+        }
+        refresh();
+      } catch (error) {
+        authStatus.textContent = error.message || "인증에 실패했습니다.";
+      } finally {
+        authSubmit.disabled = false;
+      }
+    });
     loginButton?.addEventListener("click", () => {
       try {
         window.LingoSupabase?.signInWithGoogle();

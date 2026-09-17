@@ -34,6 +34,7 @@ const OUTPUT_SCHEMA = Object.freeze({
             reason: { type: "string" },
             role_impact: { type: "string" },
             impact_scope: { type: "string" },
+            document_anchor: { type: "string", description: "검토 대상의 정확한 문서 섹션 제목 또는 요구사항 ID" },
             confirmation_question: { type: "string" },
             improvement_suggestion: { type: "string" },
             evidence_type: { type: "string", enum: ["문서 근거 있음", "문서 간 충돌", "정보 부족", "AI 추론"] },
