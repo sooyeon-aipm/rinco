@@ -288,6 +288,13 @@
 
   async function saveScreenSpec(state) {
     if (!user || !isUuid(state?.project?.id) || !state?.screenSpec) return false;
+    if (!isUuid(state.screenSpec.documentId)) state.screenSpec.documentId = newId();
+    const proposal = state.screenSpec.proposal || {};
+    const screens = Array.isArray(proposal.screens) ? proposal.screens.filter((screen) => screen.included) : [];
+    const selected = screens.find((screen) => screen.id === state.screenSpec.selectedScreenId) || screens[0];
+    const generated = selected ? state.screenSpec.generatedScreens?.[selected.id] : null;
+    const version = generated?.screenInfo?.version || state.screenSpec.version || "v1.0";
+    const title = `${state.project.name || "링코 프로젝트"} 화면설계서`;
     await upsert("projects", {
       id: state.project.id,
       owner_id: user.id,
@@ -295,6 +302,19 @@
       goal: state.project.goal || "",
       status: "active",
       screen_spec: state.screenSpec
+    });
+    await upsert("documents", {
+      id: state.screenSpec.documentId,
+      project_id: state.project.id,
+      created_by: user.id,
+      title,
+      document_type: "화면설계서",
+      version,
+      status: "draft",
+      overview: `${screens.length}개 화면 설계`,
+      user_flow: "",
+      done_criteria: "",
+      content: { screenSpec: state.screenSpec }
     });
     return true;
   }
@@ -428,8 +448,8 @@
       }
     }));
     await Promise.all((document.sections?.requirements || []).map((item, index) => upsert("document_requirements", {
-      id: dbId(item), document_id: document.id, requirement_code: item.id, title: item.title, body: item.body || "", is_confirmed: Boolean(item.confirmed), sort_order: index
-    })));
+      document_id: document.id, requirement_code: item.id, title: item.title, body: item.body || "", is_confirmed: Boolean(item.confirmed), sort_order: index
+    }, "document_id,requirement_code")));
     await Promise.all((state.tasks || []).filter(item => !item.projectId || item.projectId === state.project.id).map(item => saveTask(item, state)));
     await Promise.all((state.reviews || []).map((item) => upsert("review_items", {
       id: dbId(item), document_id: document.id, reviewer_role: item.role, target_code: item.target || "", title: item.title,
@@ -437,7 +457,16 @@
     })));
     if (state.handoff?.status) {
       if (!isUuid(state.handoff.id)) state.handoff.id = newId();
-      await upsert("handoffs", { id: state.handoff.id, project_id: state.project.id, document_id: document.id, sender_id: user.id, recipient_text: state.handoff.recipient || "", message: state.handoff.message || "", status: state.handoff.status === "전달 완료" ? "sent" : "draft", additional_work_count: state.handoff.additionalWork || 0, estimated_effort: state.handoff.effort || "", schedule_impact: state.handoff.scheduleImpact || "" });
+      const primaryDocumentId = isUuid(state.handoff.documentId) ? state.handoff.documentId : document.id;
+      await upsert("handoffs", { id: state.handoff.id, project_id: state.project.id, document_id: primaryDocumentId, sender_id: user.id, recipient_text: state.handoff.recipient || "", message: state.handoff.message || "", status: state.handoff.status === "전달 완료" ? "sent" : "draft", additional_work_count: state.handoff.additionalWork || 0, estimated_effort: state.handoff.effort || "", schedule_impact: state.handoff.scheduleImpact || "", sent_at: state.handoff.status === "전달 완료" ? (state.handoff.sentAt || new Date().toISOString()) : null });
+      await Promise.all((state.handoff.artifacts || []).map((artifact) => upsert("handoff_artifacts", {
+        id: dbId(artifact),
+        handoff_id: state.handoff.id,
+        artifact_type: artifact.type || artifact.docType || "document",
+        artifact_title: artifact.title || "전달 문서",
+        document_id: isUuid(artifact.documentId) ? artifact.documentId : null,
+        source_id: isUuid(artifact.sourceId) ? artifact.sourceId : null
+      })));
     }
     window.LingoStore?.set(state);
   }
@@ -495,6 +524,9 @@
     const reviews = reviewsByDocument.get(document?.id) || [];
     const profile = profileRows[0] || {};
     const handoff = handoffs[0];
+    const handoffArtifacts = handoff
+      ? await select("handoff_artifacts", `select=*&handoff_id=eq.${handoff.id}&order=created_at.asc`)
+      : [];
     window.LingoStore?.update((draft) => {
       draft.setupComplete = true;
       const primaryRole = profile.primary_role || draft.user.role || "기획자";
@@ -550,7 +582,26 @@
       }
       draft.tasks = tasks;
       draft.reviews = reviews;
-      if (handoff) draft.handoff = { ...draft.handoff, id: handoff.id, status: handoff.status === "sent" ? "전달 완료" : "준비 중", recipient: handoff.recipient_text || "", message: handoff.message || "", additionalWork: handoff.additional_work_count || 0, effort: handoff.estimated_effort || "", scheduleImpact: handoff.schedule_impact || "" };
+      if (handoff) draft.handoff = {
+        ...draft.handoff,
+        id: handoff.id,
+        documentId: handoff.document_id || null,
+        status: handoff.status === "sent" ? "전달 완료" : "준비 중",
+        recipient: handoff.recipient_text || "",
+        message: handoff.message || "",
+        additionalWork: handoff.additional_work_count || 0,
+        effort: handoff.estimated_effort || "",
+        scheduleImpact: handoff.schedule_impact || "",
+        sentAt: handoff.sent_at || null,
+        artifacts: handoffArtifacts.map((artifact) => ({
+          dbId: artifact.id,
+          id: artifact.id,
+          type: artifact.artifact_type,
+          title: artifact.artifact_title,
+          documentId: artifact.document_id,
+          sourceId: artifact.source_id
+        }))
+      };
     });
     return true;
   }

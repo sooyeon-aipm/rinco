@@ -14,11 +14,11 @@ const OUTPUT_SCHEMA = Object.freeze({
           additionalProperties: false,
           required: ["traceId", "name", "purpose", "path", "sourceRefs"],
           properties: {
-            traceId: { type: "string", description: "화면 추적 ID (SCR-###)" },
+            traceId: { type: "string", pattern: "^SCR-[0-9]{3}$", description: "화면 추적 ID (SCR-###)" },
             name: { type: "string" },
             purpose: { type: "string" },
             path: { type: "string" },
-            sourceRefs: { type: "array", items: { type: "string" } }
+            sourceRefs: { type: "array", minItems: 1, items: { type: "string", pattern: "^(REQ|FEAT)-[0-9]{3}$" } }
           }
         }
       }

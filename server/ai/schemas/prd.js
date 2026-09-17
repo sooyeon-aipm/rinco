@@ -4,12 +4,14 @@ const OUTPUT_SCHEMA = Object.freeze({
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["title", "markdownContent", "requirements"],
+    required: ["title", "markdownContent", "background", "goals", "audience", "requirements", "journey"],
     properties: {
       title: { type: "string" },
       markdownContent: { type: "string" },
       oneLineDefinition: { type: "string" },
       background: { type: "string" },
+      goals: { type: "string" },
+      audience: { type: "string" },
       requirements: {
         type: "array",
         items: {
@@ -17,7 +19,7 @@ const OUTPUT_SCHEMA = Object.freeze({
           additionalProperties: false,
           required: ["id", "title", "description"],
           properties: {
-            id: { type: "string" },
+            id: { type: "string", pattern: "^REQ-[0-9]{3}$" },
             title: { type: "string" },
             description: { type: "string" },
             priority: { type: "string" },
@@ -26,6 +28,7 @@ const OUTPUT_SCHEMA = Object.freeze({
           }
         }
       },
+      journey: { type: "array", minItems: 3, maxItems: 7, items: { type: "string" } },
       risks: { type: "array", items: { type: "string" } },
       openQuestions: { type: "array", items: { type: "string" } }
     }

@@ -1,5 +1,13 @@
 const https = require("https");
 const { parsePotensEvent, parsePotensResponse } = require("./response-parser");
+const UPSTREAM_TIMEOUT_MS = 50000;
+
+function upstreamTimeoutError() {
+  const error = new Error("AI 서비스 응답 시간이 초과되었습니다.");
+  error.statusCode = 504;
+  error.code = "upstream_timeout";
+  return error;
+}
 
 function processSseLine(line, onEvent) {
   const trimmed = line.trim();
@@ -38,6 +46,7 @@ function callAI({ prompt, model, apiKey }) {
         }
       });
     });
+    request.setTimeout(UPSTREAM_TIMEOUT_MS, () => request.destroy(upstreamTimeoutError()));
     request.on("error", reject);
     request.end(payload);
   });
@@ -95,6 +104,7 @@ function callAIStream({ prompt, model, apiKey, onText }) {
       });
       response.on("error", fail);
     });
+    request.setTimeout(UPSTREAM_TIMEOUT_MS, () => request.destroy(upstreamTimeoutError()));
     request.on("error", reject);
     request.write(payload);
     request.end();

@@ -31,6 +31,11 @@ function requestJson({ baseUrl, anonKey, authorization, method = "GET", path, bo
         resolve(data);
       });
     });
+    request.setTimeout(8000, () => {
+      const error = new Error("Supabase 응답 시간이 초과되었습니다.");
+      error.statusCode = 504;
+      request.destroy(error);
+    });
     request.on("error", reject);
     if (payload) request.write(payload);
     request.end();

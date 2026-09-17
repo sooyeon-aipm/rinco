@@ -40,7 +40,7 @@ const OUTPUT_SCHEMA = Object.freeze({
             title: { type: "string" },
             description: { type: "string", maxLength: 300 },
             basis: { type: "string", enum: ["source", "proposal", "undecided"] },
-            sourceRefs: { type: "array", maxItems: 3, items: { type: "string" } }
+            sourceRefs: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", pattern: "^(REQ|FEAT)-[0-9]{3}$" } }
           }
         }
       }

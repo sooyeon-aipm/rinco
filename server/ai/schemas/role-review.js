@@ -19,10 +19,9 @@ const OUTPUT_SCHEMA = Object.freeze({
             "feedback_id",
             "feedback_role",
             "priority",
+            "impact_scope",
             "confirmation_point",
-            "reason",
             "role_impact",
-            "confirmation_question",
             "improvement_suggestion",
             "evidence_type"
           ],
@@ -30,14 +29,13 @@ const OUTPUT_SCHEMA = Object.freeze({
             feedback_id: { type: "string" },
             feedback_role: { type: "string" },
             priority: { type: "string", enum: ["높음", "보통", "낮음"] },
-            confirmation_point: { type: "string" },
-            reason: { type: "string" },
-            role_impact: { type: "string" },
-            impact_scope: { type: "string" },
+            impact_scope: { type: "string", description: "관련 요구사항 ID 또는 문서 섹션" },
+            confirmation_point: { type: "string", description: "문제. 한국어 1~2문장" },
+            role_impact: { type: "string", description: "영향. 한국어 1~2문장" },
             document_anchor: { type: "string", description: "검토 대상의 정확한 문서 섹션 제목 또는 요구사항 ID" },
-            confirmation_question: { type: "string" },
-            improvement_suggestion: { type: "string" },
+            improvement_suggestion: { type: "string", description: "권장 반영안. 한국어 1~2문장" },
             evidence_type: { type: "string", enum: ["문서 근거 있음", "문서 간 충돌", "정보 부족", "AI 추론"] },
+            evidence_location: { type: "string" },
             information_state: { type: "string", enum: ["프로젝트_확정", "조사_검증됨", "미검증_가설", "논의_중", "정보_누락", "AI_제안"] }
           }
         }

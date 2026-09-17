@@ -1,8 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "redirects": [
+    { "source": "/favicon.ico", "destination": "/assets/images/lingo-symbol.svg", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/env.js", "destination": "/api/runtime-config" }
+  ],
+  "headers": [
+    { "source": "/env.js", "headers": [{ "key": "Cache-Control", "value": "no-store" }] },
+    { "source": "/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }] }
   ],
   "functions": {
     "api/*.js": {

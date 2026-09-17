@@ -66,14 +66,15 @@
     if ($("#taskSort")?.value === "상태") tasks = [...tasks].sort((a, b) => a.status.localeCompare(b.status, "ko"));
     else tasks = [...tasks].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
     const view = document.querySelector('#view-tasks button[data-view][aria-pressed="true"]')?.dataset.view || "list";
+    const recentTaskId = state().handoff?.recentTaskId || "";
     list.classList.toggle("hidden", view !== "list");
     board.classList.toggle("hidden", view !== "board");
-    list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>생성 경로</th><th>담당자</th><th>상태</th><th>마감일</th></tr></thead><tbody>${tasks.map(t => `<tr>
-      <td>${esc(t.title)}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
+    list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>생성 경로</th><th>담당자</th><th>상태</th><th>마감일</th></tr></thead><tbody>${tasks.map(t => `<tr class="${t.id === recentTaskId ? "document-review-highlight" : ""}">
+      <td>${esc(t.title)}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
       <td>${esc([t.assigneeName || t.assignee?.name, t.assigneeRole || t.assignee?.role].filter(Boolean).join(" · ") || "미지정")}</td>
       <td><span class="status-pill task-status-badge ${statusClass(t.status)}">${esc(t.status)}</span><br>${statusSelect(t)}<br>${action(t)}</td><td>${esc(t.dueDate || "—")}</td>
     </tr>`).join("") || '<tr><td colspan="5">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
-    board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card"><h4>${esc(t.title)}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
+    board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card ${t.id === recentTaskId ? "document-review-highlight" : ""}"><h4>${esc(t.title)}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
     [list, board].forEach(container => container.querySelectorAll("[data-task-review]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.taskReview))));
     [list, board].forEach(container => container.querySelectorAll("[data-task-status]").forEach(select => select.addEventListener("change", async event => {
       const taskId = event.target.dataset.taskStatus;

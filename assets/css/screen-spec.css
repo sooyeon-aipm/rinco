@@ -52,6 +52,10 @@
 #view-screen-spec .ss-review-panel h3 { margin:0 0 6px; font-size:15px; font-weight:700; }
 #view-screen-spec .ss-review-panel .help { margin-bottom:14px; }
 #view-screen-spec .ss-review-panel .button { width:100%; margin-top:0; }
+.ss-generation-skeleton { display:grid; gap:10px; width:min(390px, 100%); margin:18px auto 0; padding:18px; border:1px solid #d8dee9; border-radius:12px; background:#fff; }
+.ss-generation-skeleton span { display:block; height:48px; border-radius:8px; background:linear-gradient(90deg,#edf1f7 25%,#f7f9fc 50%,#edf1f7 75%); background-size:200% 100%; animation:ss-skeleton 1.25s infinite linear; }
+.ss-generation-skeleton span:first-child { height:76px; }
+@keyframes ss-skeleton { to { background-position:-200% 0; } }
 #view-screen-spec .ss-storyboard { align-content:center; gap:16px; }
 #view-screen-spec .ss-storyboard:has(.ss-canvas-frame) { justify-items:center; align-items:start; align-content:start; text-align:left; }
 #view-screen-spec .ss-canvas-shell { position:relative; flex:none; overflow:visible; transition:width .16s ease,height .16s ease; }

@@ -156,10 +156,12 @@
     async handleFlowEvent(eventType, payload = {}) {
       const store = window.LingoStore;
       const s = store.get();
-      const projectId = payload.projectId || s.project?.id || "p1";
+      const projectId = payload.projectId || s.project?.id || "";
       const projName = s.project?.name || "링코 서비스 고도화";
       const docTitle = payload.documentTitle || s.document?.title || "PRD";
-      const documentId = payload.documentId || "doc-1";
+      const documentId = payload.documentId || s.document?.id || "";
+      const documentIds = [...new Set([documentId, ...(payload.documentIds || [])].filter(Boolean))];
+      let result = null;
 
       switch (eventType) {
         // 1. AI 문서 초안 작성 시작 / 완료 시
@@ -218,19 +220,26 @@
         // 4. 업무 전달(Slack) 완료 시
         case "HANDOFF_SENT": {
           // 기존 검토 태스크 일괄 완료 처리
-          await this.updateTaskStatusByDocument(documentId, "진행 중", "완료");
-          await this.updateTaskStatusByDocument(documentId, "검토 필요", "완료");
+          for (const targetId of documentIds) {
+            await this.updateTaskStatusByDocument(targetId, "진행 중", "완료");
+            await this.updateTaskStatusByDocument(targetId, "검토 필요", "완료");
+          }
 
           // 수신팀을 위한 신규 실행 태스크 등록
-          await this.upsertTask({
+          result = await this.upsertTask({
             id: `task-handoff-${Date.now()}`,
             projectId,
             documentId,
-            title: `${docTitle} 개발 착수 및 구현`,
+            title: payload.taskTitle || `${docTitle} 개발 착수 및 구현`,
+            background: payload.artifacts?.length
+              ? `전달 문서: ${payload.artifacts.map((artifact) => artifact.title).join(", ")}`
+              : "PRD·기능정의서·화면설계서 전달 기반 실행 업무",
             status: "진행 중",
             isCompleted: false,
             originType: "prd_derivation",
             source: { id: documentId, name: projName, type: "project", themeColor: "blue" },
+            artifactDocumentIds: documentIds,
+            bypassActiveLimit: true,
             assignee: { id: "u-dev", name: "개발팀", initial: "박", avatarColor: "#3B82F6", role: "개발자" },
             dueDate: payload.dueDate || "9월 25일",
             priority: "긴급"
@@ -242,6 +251,7 @@
       if (typeof window.renderProjectHome === "function") {
         window.renderProjectHome();
       }
+      return result;
     },
 
     async upsertTask(taskData) {
@@ -260,8 +270,10 @@
       const activeCount = (before.tasks || []).filter((item) =>
         item.projectId === projectId && item.status !== "완료" && !item.isCompleted
       ).length;
-      if (!isCompleted && activeCount >= 5) {
-        throw new Error("진행 중인 업무가 많아요. 기존 업무를 완료한 후 새 업무를 추가해주세요.");
+      if (!isCompleted && activeCount >= 5 && !taskData.bypassActiveLimit) {
+        const error = new Error("진행 중인 업무가 5개입니다. 업무 대시보드에서 기존 업무를 완료하거나 상태를 정리한 후 다시 시도해주세요.");
+        error.code = "TASK_ACTIVE_LIMIT";
+        throw error;
       }
 
       const assigneeName = taskData.assigneeName ?? taskData.assignee?.name ?? before.user?.name ?? "담당자";
@@ -282,6 +294,7 @@
         originType: taskData.originType || "manual",
         sortOrder: Number(taskData.sortOrder ?? (before.tasks || []).length)
       };
+      delete normalizedTask.bypassActiveLimit;
 
       const next = structuredClone(before);
       if (!next.tasks) next.tasks = [];
@@ -315,17 +328,24 @@
 
     async updateTaskStatusByDocument(documentId, fromStatus, toStatus) {
       const store = window.LingoStore;
+      const current = store.get();
+      const affected = (current.tasks || []).filter((task) =>
+        (task.documentId === documentId || task.source?.id === documentId) && (!fromStatus || task.status === fromStatus)
+      );
+      const updated = affected.map((task) => ({
+        ...task,
+        status: toStatus,
+        isCompleted: toStatus === "완료",
+        updated: "방금 전"
+      }));
+      if (window.LingoSupabase?.getUser?.()) {
+        await Promise.all(updated.map((task) => window.LingoSupabase.saveTask(task, current)));
+      }
+      const updates = new Map(updated.map((task) => [task.id, task]));
       store.update((draft) => {
-        if (!draft.tasks) return;
-        draft.tasks.forEach((t) => {
-          if (t.documentId === documentId || t.source?.id === documentId) {
-            if (!fromStatus || t.status === fromStatus) {
-              t.status = toStatus;
-              if (toStatus === "완료") t.isCompleted = true;
-            }
-          }
-        });
+        draft.tasks = (draft.tasks || []).map((task) => updates.get(task.id) || task);
       });
+      return updated;
     }
   };
 })();

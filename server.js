@@ -133,7 +133,11 @@ function proxyAi(req, res, body, pathname) {
     res.writeHead(proxyRes.statusCode, resHeaders);
     proxyRes.pipe(res, { end: true });
   });
-  proxyReq.on("error", (error) => json(res, 502, { error: "AI proxy request failed", details: error.message }));
+  proxyReq.setTimeout(50000, () => proxyReq.destroy(new Error("AI service timeout")));
+  proxyReq.on("error", (error) => {
+    if (!res.headersSent) json(res, /timeout/i.test(error.message) ? 504 : 502, { error: "AI proxy request failed", details: error.message });
+    else res.end();
+  });
   proxyReq.end(payload);
 }
 
@@ -149,6 +153,11 @@ async function handleRequest(req, res) {
     res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
     if (req.method === "HEAD") return res.end();
     return res.end(envScript);
+  }
+
+  if (pathname === "/favicon.ico" && (req.method === "GET" || req.method === "HEAD")) {
+    res.writeHead(302, { Location: "/assets/images/lingo-symbol.svg", "Cache-Control": "public, max-age=86400" });
+    return res.end();
   }
 
   if (pathname.startsWith("/api/")) {

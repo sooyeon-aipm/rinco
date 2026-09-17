@@ -4,6 +4,8 @@
     return location.protocol === "file:" ? "http://localhost:8080" : "";
   }
   const DEFAULT_MODEL = "claude-4-6-sonnet";
+  const REQUEST_TIMEOUT_MS = 60000;
+  const STREAM_TIMEOUT_MS = 90000;
 
   function requestHeaders(accessToken) {
     return {
@@ -28,12 +30,51 @@
     return error;
   }
 
+  function timeoutError() {
+    const error = new Error("AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.");
+    error.code = "request_timeout";
+    error.status = 408;
+    return error;
+  }
+
+  async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (error) {
+      if (error?.name === "AbortError") throw timeoutError();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function parseJsonResponse(response, fallbackMessage) {
+    let data;
+    try {
+      data = await response.json();
+    } catch (_) {
+      const error = new Error(fallbackMessage || "AI 응답 형식을 확인하지 못했습니다.");
+      error.code = "invalid_json";
+      error.status = response.status;
+      throw error;
+    }
+    if (!data || typeof data !== "object") {
+      const error = new Error("AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.");
+      error.code = "empty_ai_response";
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
   async function callChat({ prompt, model = DEFAULT_MODEL, systemPrompt = "" }) {
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n[사용자 요청]\n${prompt}` : prompt;
 
     try {
       const accessToken = await window.LingoSupabase?.getAccessToken?.();
-      const response = await fetch(`${getApiBaseUrl()}/api/chat`, {
+      const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/chat`, {
         method: "POST",
         headers: requestHeaders(accessToken),
         body: JSON.stringify({
@@ -47,7 +88,12 @@
         throw new Error(`API 오류 (${response.status}): ${errText}`);
       }
 
-      const data = await response.json();
+      const data = await parseJsonResponse(response);
+      if (!String(data.message || "").trim()) {
+        const error = new Error("AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.");
+        error.code = "empty_ai_response";
+        throw error;
+      }
       return data; // { message: "...", token_usage: {...} }
     } catch (error) {
       console.error("[Potens AI API Error]", error);
@@ -59,12 +105,20 @@
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n[사용자 요청]\n${prompt}` : prompt;
     let receivedToken = false;
     let receivedDone = false;
+    const controller = new AbortController();
+    let streamTimer = null;
+    const armStreamTimeout = () => {
+      clearTimeout(streamTimer);
+      streamTimer = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+    };
 
     try {
+      armStreamTimeout();
       const accessToken = await window.LingoSupabase?.getAccessToken?.();
       const response = await fetch(`${getApiBaseUrl()}/api/chat-stream`, {
         method: "POST",
         headers: requestHeaders(accessToken),
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: fullPrompt,
           model: model
@@ -84,6 +138,7 @@
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        armStreamTimeout();
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -112,8 +167,11 @@
           }
         }
       }
+      clearTimeout(streamTimer);
       if (streamError) throw streamError;
     } catch (error) {
+      clearTimeout(streamTimer);
+      if (error?.name === "AbortError") error = timeoutError();
       console.warn("[Potens AI Stream Failed, falling back to /api/chat]", error);
       if (receivedToken || receivedDone) {
         if (onError) onError(error);
@@ -141,7 +199,7 @@
 
   async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL, diagnosticRequestId = "" }) {
     const accessToken = await window.LingoSupabase?.getAccessToken?.();
-    const response = await fetch(`${getApiBaseUrl()}/api/ai-feature`, {
+    const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/ai-feature`, {
       method: "POST",
       headers: {
         ...requestHeaders(accessToken),
@@ -150,15 +208,29 @@
       body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model })
     });
     if (!response.ok) throw await createApiError(response, "AI 기능 요청에 실패했습니다.");
-    return response.json();
+    const result = await parseJsonResponse(response);
+    if (!result.data || typeof result.data !== "object") {
+      const error = new Error("AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.");
+      error.code = "empty_ai_response";
+      throw error;
+    }
+    return result;
   }
 
   async function projectChatStream({ projectId, conversationId = "", message, projectContext = {}, model = DEFAULT_MODEL, onToken, onDone, onError }) {
+    const controller = new AbortController();
+    let streamTimer = null;
+    const armStreamTimeout = () => {
+      clearTimeout(streamTimer);
+      streamTimer = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+    };
     try {
+      armStreamTimeout();
       const accessToken = await window.LingoSupabase?.getAccessToken?.();
       const response = await fetch(`${getApiBaseUrl()}/api/chat-stream`, {
         method: "POST",
         headers: requestHeaders(accessToken),
+        signal: controller.signal,
         body: JSON.stringify({
           mode: "project_chat",
           projectId,
@@ -181,6 +253,7 @@
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        armStreamTimeout();
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -207,8 +280,11 @@
         }
       }
 
+      clearTimeout(streamTimer);
       if (streamError) throw streamError;
     } catch (error) {
+      clearTimeout(streamTimer);
+      if (error?.name === "AbortError") error = timeoutError();
       console.error("[Rinco Project Chat Error]", {
         status: error.status || 0,
         code: error.code || "request_failed",

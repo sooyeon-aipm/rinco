@@ -14,14 +14,17 @@ const OUTPUT_SCHEMA = Object.freeze({
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["id", "sourceRequirementIds", "title", "condition", "behavior", "expectedResult", "confirmed"],
+          required: ["id", "sourceRequirementIds", "title", "purpose", "condition", "behavior", "expectedResult", "exceptionHandling", "acceptanceCriteria", "confirmed"],
           properties: {
-            id: { type: "string" },
-            sourceRequirementIds: { type: "array", items: { type: "string" } },
+            id: { type: "string", pattern: "^FEAT-[0-9]{3}$" },
+            sourceRequirementIds: { type: "array", minItems: 1, items: { type: "string", pattern: "^REQ-[0-9]{3}$" } },
             title: { type: "string" },
+            purpose: { type: "string" },
             condition: { type: "string" },
             behavior: { type: "string" },
             expectedResult: { type: "string" },
+            exceptionHandling: { type: "array", items: { type: "string" } },
+            acceptanceCriteria: { type: "array", items: { type: "string" } },
             confirmed: { type: "boolean" }
           }
         }
