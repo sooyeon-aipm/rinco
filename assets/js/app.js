@@ -5093,78 +5093,6 @@ ${currentPathStr}
       });
     });
 
-    // AI 피드백 채팅창 엔터 전송 (Shift+Enter는 줄바꿈)
-    const aiMsgInput = $("#aiMessage");
-    aiMsgInput?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        if (e.isComposing || e.keyCode === 229) return;
-        e.preventDefault();
-        $("#aiComposer")?.requestSubmit();
-      }
-    });
-
-    $("#aiComposer")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const input = $("#aiMessage");
-      const text = input.value.trim();
-      if (!text) return;
-
-      input.value = "";
-      const chatList = $("#chatList");
-      chatList.insertAdjacentHTML("beforeend", `<li class="chat user">${text}</li>`);
-      chatList.scrollTop = chatList.scrollHeight;
-
-      const aiChatId = `ai-chat-${Date.now()}`;
-      chatList.insertAdjacentHTML("beforeend", `<li class="chat" id="${aiChatId}">🤖 AI가 지시사항을 반영 중입니다...</li>`);
-      chatList.scrollTop = chatList.scrollHeight;
-      const aiChatElem = document.getElementById(aiChatId);
-
-      let fullText = "";
-      try {
-        if (window.LingoAPI) {
-          await window.LingoAPI.callChatStream({
-            prompt: text,
-            systemPrompt: (state().document.docType === "기능명세서" || state().document.docType === "기능정의서")
-              ? FUNC_SPEC_SYSTEM_PROMPT
-              : "너는 AI 협업 워크스페이스 '링코(Lingo)'의 핵심 AI Engine이야. 사용자가 요청한 문서 수정/추가 지시사항을 분석해서 명확히 답변해줘.",
-            onToken: (token) => {
-              fullText += token;
-              aiChatElem.textContent = extractAiAnswer(fullText, { streaming: true });
-              chatList.scrollTop = chatList.scrollHeight;
-            },
-            onDone: () => {
-              const answer = extractAiAnswer(fullText);
-              aiChatElem.textContent = answer;
-              save((draft) => {
-                if (!draft.document.sections) draft.document.sections = { overview: "", flow: "", requirements: [], exceptions: [], done: "" };
-                const reqs = draft.document.sections.requirements || (draft.document.sections.requirements = []);
-                const isFeatureSpec = draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서";
-                const newId = `${isFeatureSpec ? "FEAT" : "REQ"}-${String(reqs.length + 1).padStart(3, "0")}`;
-                reqs.push({
-                  id: newId,
-                  sourceRequirementIds: [],
-                  title: `AI 반영: ${text.slice(0, 20)}`,
-                  body: answer || text,
-                  confirmed: true
-                });
-                draft.document.confirmedNotes.push(`[${newId}] AI 지시사항 반영: ${text}`);
-              });
-              renderDocument();
-              chatList.scrollTop = chatList.scrollHeight;
-            },
-            onError: (error) => {
-              console.error("[Document Draft AI]", { status: error.status || 0, message: error.message });
-              aiChatElem.textContent = "AI 문서 수정 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.";
-            }
-          });
-        } else {
-          aiChatElem.textContent = "AI 클라이언트를 불러오지 못했습니다. 페이지를 새로고침해 주세요.";
-        }
-      } catch (err) {
-        console.error("[Document Draft AI]", { status: err.status || 0, message: err.message });
-        aiChatElem.textContent = "AI 문서 수정 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.";
-      }
-    });
   }
 
   function initReview() {
@@ -5355,69 +5283,12 @@ ${currentPathStr}
         <p class="${item.applied ? "confirmed-change" : "ai-suggestion"}" style="margin:12px 0 16px; padding:12px 14px; border-radius:10px; line-height:1.6; font-size:13.5px;"><strong>💡 ${item.applied ? "사용자 확정 내용" : "AI 개선 제안"}</strong><br>${escapeHTML(item.suggestion)}</p>
         <div class="review-actions" style="display:flex; gap:8px;">
           <button class="button primary" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>${item.applied ? "✓ 문서 반영 완료" : "문서에 반영"}</button>
-          ${!item.applied ? `<button class="button ghost" type="button" data-alt-review="${item.id}">다르게 수정</button>` : ""}
-        </div>
-        <div class="custom-edit-form" id="alt-form-${item.id}" style="display:none; margin-top:12px; padding:12px; background:#f0f4fc; border-radius:10px;">
-          <input class="input" id="alt-input-${item.id}" placeholder="원하시는 수정 내용을 입력하세요." style="font-size:13px; margin-bottom:8px;">
-          <div style="display:flex; gap:6px; justify-content:flex-end;">
-            <button class="button ghost" type="button" onclick="document.getElementById('alt-form-${item.id}').style.display='none'">취소</button>
-            <button class="button primary" type="button" data-save-alt="${item.id}">확인</button>
-          </div>
         </div>
       </article>
       `;
     }).join("");
 
     $$("[data-apply-review]").forEach((button) => button.addEventListener("click", () => applyReview(button.dataset.applyReview)));
-    $$("[data-alt-review]").forEach((button) => button.addEventListener("click", () => {
-      const form = document.getElementById(`alt-form-${button.dataset.altReview}`);
-      if (form) form.style.display = form.style.display === "none" ? "block" : "none";
-    }));
-    $$("[data-save-alt]").forEach((button) => button.addEventListener("click", async () => {
-      const id = button.dataset.saveAlt;
-      const input = document.getElementById(`alt-input-${id}`);
-      const text = input ? input.value.trim() : "";
-      if (text) await requestAlternativeReview(id, text, button);
-    }));
-  }
-
-  async function requestAlternativeReview(id, userDirection, button) {
-    const s = state();
-    const item = reviewTargetItems().find((review) => review.id === id);
-    if (!item) return;
-    const live = $("#reviewLive");
-    button.disabled = true;
-    if (live) {
-      live.textContent = "요청한 방향으로 AI 수정안을 생성 중입니다...";
-      live.className = "help";
-    }
-    try {
-      if (window.LingoAPI?.callFeature) {
-        const result = await window.LingoAPI.callFeature({
-          featureKey: "review_feedback",
-          projectId: s.project.id || "",
-          projectContext: buildLocalProjectContext(s),
-          featureContext: { reviewItem: item },
-          userInput: userDirection
-        });
-        const proposed = result.data.proposedChanges?.[0]?.proposedContent || result.data.response;
-        if (proposed) {
-          applyReview(id, proposed);
-          return;
-        }
-      }
-      applyReview(id, userDirection);
-    } catch (error) {
-      console.error("[Review Feedback AI]", { status: error.status || 0, message: error.message });
-      if (userDirection) {
-        applyReview(id, userDirection);
-      } else if (live) {
-        live.textContent = "AI 수정안 생성에 실패했습니다. 다시 시도해 주세요.";
-        live.className = "help error";
-      }
-    } finally {
-      button.disabled = false;
-    }
   }
 
   function applyReview(id, customText) {

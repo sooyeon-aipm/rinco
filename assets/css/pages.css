@@ -562,26 +562,12 @@
   color: #334155;
 }
 
-.chat-list, .history-list, .source-list {
+.history-list, .source-list {
   display: grid;
   gap: 10px;
   padding: 0;
   margin: 14px 0;
   list-style: none;
-}
-
-.chat {
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: rgba(255,255,255,.5);
-  color: var(--color-text-secondary);
-  font-size: var(--body-sm);
-}
-
-.chat.user {
-  margin-left: 34px;
-  background: rgba(112,133,196,.12);
-  color: var(--color-text);
 }
 
 .progress {
@@ -1211,38 +1197,6 @@ body[data-route="onboarding-role"] #main {
   width: 100%;
   background: linear-gradient(90deg, #7085c4, #202e46);
   border-radius: 999px;
-}
-
-.chat-list {
-  display: grid;
-  gap: 10px;
-  list-style: none;
-  padding: 0;
-  margin: 16px 0;
-}
-
-.chat {
-  padding: 12px 16px;
-  border-radius: 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  max-width: 90%;
-}
-
-.chat.user {
-  background: #202e46;
-  color: #fff;
-  justify-self: flex-end;
-  border-bottom-right-radius: 3px;
-}
-
-.chat:not(.user) {
-  background: rgba(255, 255, 255, 0.88);
-  color: #202e46;
-  border: 1px solid rgba(70, 85, 112, 0.12);
-  justify-self: flex-start;
-  border-bottom-left-radius: 3px;
-  box-shadow: 0 4px 12px rgba(32, 46, 70, 0.04);
 }
 
 /* Tabs & Review Cards */
