@@ -79,6 +79,17 @@ function getAuthenticatedUser(authorization) {
 }
 
 function readJsonBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    try {
+      if (Buffer.isBuffer(req.body)) return Promise.resolve(JSON.parse(req.body.toString("utf8") || "{}"));
+      if (typeof req.body === "string") return Promise.resolve(JSON.parse(req.body || "{}"));
+      if (typeof req.body === "object") return Promise.resolve(req.body);
+    } catch (_) {
+      const error = new Error("JSON 요청 본문이 올바르지 않습니다.");
+      error.statusCode = 400;
+      return Promise.reject(error);
+    }
+  }
   return new Promise((resolve, reject) => {
     let raw = "";
     let tooLarge = false;
@@ -125,9 +136,19 @@ function proxyAi(req, res, body, pathname) {
   proxyReq.end(payload);
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const requestUrl = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = decodeURIComponent(requestUrl.pathname);
+
+  if ((pathname === "/env.js" || pathname === "/api/env") && (req.method === "GET" || req.method === "HEAD")) {
+    const envScript = `window.ENV = ${JSON.stringify({
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    })};`;
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
+    if (req.method === "HEAD") return res.end();
+    return res.end(envScript);
+  }
 
   if (pathname.startsWith("/api/")) {
     applyApiCors(req, res);
@@ -174,15 +195,6 @@ const server = http.createServer(async (req, res) => {
       return json(res, error.statusCode || 500, { error: error.message || "AI 요청 처리에 실패했습니다." });
     }
   }
-  if (pathname === "/env.js" && (req.method === "GET" || req.method === "HEAD")) {
-    const envScript = `window.ENV = ${JSON.stringify({
-      SUPABASE_URL,
-      SUPABASE_ANON_KEY
-    })};`;
-    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
-    if (req.method === "HEAD") return res.end();
-    return res.end(envScript);
-  }
   const publicPath = pathname === "/" || pathname === "/index.html" || pathname === "/env.js" || pathname.startsWith("/assets/");
   if (!publicPath || (req.method !== "GET" && req.method !== "HEAD")) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -196,6 +208,11 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(200, { "Content-Type": MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream" });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(filePath).pipe(res);
-});
+}
 
-server.listen(PORT, HOST, () => console.log(`링코 서버: http://localhost:${PORT}`));
+if (require.main === module) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, HOST, () => console.log(`링코 서버: http://localhost:${PORT}`));
+}
+
+module.exports = { handleRequest };
