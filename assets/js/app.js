@@ -1957,6 +1957,9 @@
           startedAt: generationStartedAt
         });
         await saveGeneratedDocument(docType, result.data);
+        if (docType === "PRD") {
+          startPrdReview();
+        }
         if (prdDiagnosticRequestId) {
           console.info(`[AI PERF][prd][${prdDiagnosticRequestId}] save_success`, {
             elapsedMs: Math.round(performance.now() - prdGenerationStartedAt),
