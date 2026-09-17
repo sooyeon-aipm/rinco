@@ -1516,6 +1516,17 @@
     "처리 시간이 조금 걸리고 있어요. 계속 생성 중입니다..."
   ]);
 
+  function buildPrdInterviewPrompt(source = state()) {
+    const project = source.project || {};
+    const roles = (source.user?.roles || [source.user?.role]).filter(Boolean).join(", ") || "미정";
+    const prdDocument = source.document?.docType === "PRD" ? source.document : (source.prdDocument || {});
+    const answers = prdDocument.prdInterview?.answers || {};
+    const responseText = PRD_INTAKE_QUESTIONS
+      .map((question, index) => `${index + 1}. ${question.label}\n답변: ${String(answers[question.id] || "").trim()}`)
+      .join("\n\n");
+    return `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${roles}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘.`;
+  }
+
   const hasPrdContent = (doc) => Boolean(doc && doc.docType === "PRD" && (doc.markdownContent || doc.renderedHtml || doc.sections?.overview));
   const hasActualDocumentContent = (doc) => Boolean(doc?.title && (doc.markdownContent || doc.renderedHtml || doc.sections?.overview || doc.sections?.requirements?.length));
   const getDocumentByType = (workspace, type) => {
@@ -1580,14 +1591,6 @@
 
     function hasCompletePrdIntake(source = state()) {
       return Object.values(getPrdIntakeAnswers(source)).every(Boolean);
-    }
-
-    function buildPrdInterviewPrompt(source = state()) {
-      const project = source.project || {};
-      const roles = (source.user?.roles || [source.user?.role]).filter(Boolean).join(", ") || "미정";
-      const answers = getPrdIntakeAnswers(source);
-      const responseText = PRD_INTAKE_QUESTIONS.map((question, index) => `${index + 1}. ${question.label}\n답변: ${answers[question.id]}`).join("\n\n");
-      return `[PRD 사전 질문 답변]\n프로젝트명: ${project.name || "미정"}\n프로젝트 목표: ${project.goal || "미정"}\n담당 직군: ${roles}\n\n${responseText}\n\n위 정보로 핵심 내용 중심의 경량 PRD 초안을 작성해줘.`;
     }
 
     function syncPrdAnswerFromAgent(userAnswer, aiAnswer = "") {

@@ -42,7 +42,8 @@ function applyApiCors(req, res) {
     `http://localhost:${PORT}`,
     `http://127.0.0.1:${PORT}`
   ]);
-  if (origin && allowedOrigins.has(origin)) {
+  const isVercelOrigin = typeof origin === "string" && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+  if (origin && (allowedOrigins.has(origin) || isVercelOrigin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
