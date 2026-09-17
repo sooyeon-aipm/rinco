@@ -3045,16 +3045,22 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           return;
         }
         if (!isPrdIntake) return;
-        const projectChatInterview = getProjectChatInterview();
+        const projectChatMessages = Array.isArray(interview.projectChatInterview?.messages)
+          ? interview.projectChatInterview.messages.filter((message) => message?.role && String(message.body || "").trim())
+          : [];
+        const projectChatInterview = projectChatMessages.length >= 2
+          ? { ...interview.projectChatInterview, messages: projectChatMessages }
+          : null;
         const answerValues = interview.answers || {};
         const completedAnswerCount = PRD_INTAKE_QUESTIONS.filter((question) => String(answerValues[question.id] || "").trim()).length;
         if (projectChatInterview) {
           const answerCount = projectChatInterview.messages.filter((message) => message.role === "user").length;
           body.innerHTML = `
-            <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>인터뷰 내용 연결됨</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
-            <div class="prd-intake-content">
-              <h3>프로젝트 홈 인터뷰로 PRD 생성</h3>
-              <p class="help">프로젝트 홈에서 답변한 내용 ${answerCount}건을 PRD 초안에 반영합니다. 확인되지 않은 내용은 미결 질문으로 남습니다.</p>
+          <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>인터뷰 내용 연결됨</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+          <div class="prd-intake-content">
+              <h3>에이전트 대화로 PRD를 생성할 준비가 됐어요</h3>
+              <p class="help">에이전트 창에서 <strong>주 사용자와 문제, 성공 기준, 사용 흐름, MVP 기능, 제약사항</strong>을 알려주세요. 현재 답변 ${answerCount}건을 PRD 초안에 반영합니다.</p>
+              <p class="help">입력이 끝났다면 아래 버튼을 눌러 PRD 초안을 생성하세요. 확인되지 않은 내용은 미결 질문으로 남습니다.</p>
               <button class="button primary-btn prd-project-interview-submit" type="button">PRD 초안 생성</button>
             </div>`;
           return;
