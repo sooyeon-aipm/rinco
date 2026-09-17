@@ -250,14 +250,18 @@
         if (!candidate.children.length && candidate.textContent.trim() === label) candidate.remove();
       });
     });
-    const css = generated.screen.css
+    const css = String(generated.screen.css || "")
       .replace(/@import[^;]*;?/gi, "")
       .replace(/url\s*\([^)]*\)/gi, "none")
-      .replace(/position\s*:\s*fixed/gi, "position:sticky");
+      .replace(/position\s*:\s*fixed/gi, "position:sticky")
+      .replace(/<\/?(?:script|style)[^>]*>/gi, "")
+      .replace(/[<>]/g, "")
+      .replace(/expression\s*\([^)]*\)/gi, "")
+      .replace(/javascript\s*:/gi, "");
     const labelCss = `[data-spec-label]{position:relative!important;padding-top:40px!important}[data-spec-label]::after{content:attr(data-spec-label);position:absolute!important;z-index:20;top:8px!important;left:8px!important;right:auto!important;display:grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border:2px solid #111;border-radius:999px;background:#fff;color:#111;font:700 11px/1 Arial,sans-serif}`;
     const mobileCss = `html,body{overflow-x:hidden}body{display:flex;justify-content:center;background:#f2f3f5}[data-screen-id]{width:100%!important;max-width:390px!important;min-width:0!important;overflow-x:hidden!important}[data-screen-id] *{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}`;
     const wireframeCss = `[data-screen-id]{filter:grayscale(1);background:#fff!important;color:#111!important;box-shadow:none!important}[data-screen-id] *{box-shadow:none!important;background-image:none!important}[data-spec-label]{outline:1px solid #d1d5db;outline-offset:-1px}[data-spec-label]::before{content:none!important;display:none!important}[data-screen-id] button,[data-screen-id] input,[data-screen-id] select,[data-screen-id] textarea,[data-screen-id] [class*="card"]{border-radius:2px!important}`;
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;min-height:100%;font-family:Arial,sans-serif}*{box-sizing:border-box}${labelCss}${mobileCss}</style><style>${css}</style><style>${wireframeCss}</style></head><body>${template.innerHTML}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}*{box-sizing:border-box}${labelCss}${mobileCss}</style><style>${css}</style><style>${wireframeCss}</style></head><body>${template.innerHTML}</body></html>`;
   }
 
   function generationSources(state, selected) {
@@ -464,7 +468,7 @@
     dialog.setAttribute("aria-labelledby", "documentGenerationConfirmTitle");
     dialog.innerHTML = `
       <div class="modal-header"><h2 id="documentGenerationConfirmTitle">${documentName}를 생성하시겠습니까?</h2></div>
-      <div class="modal-body"><p class="help">기존 중앙 작업영역에서 ${documentName} 생성 과정을 시작합니다.</p></div>
+      <div class="modal-body"><p class="help">현재 프로젝트의 PRD와 기능정의서를 바탕으로 ${documentName} 초안을 만들어요. 기존 문서는 그대로 보존됩니다.</p></div>
       <div class="modal-footer"><button class="button ghost-btn" type="button" data-confirm-cancel>취소</button><button class="button primary-btn" type="button" data-confirm-create>${documentName} 생성</button></div>`;
     const close = () => { dialog.close(); dialog.remove(); };
     dialog.querySelector("[data-confirm-cancel]").addEventListener("click", close);
@@ -583,7 +587,7 @@
     const selectField = element("label", "", "ss-context-select");
     selectField.append(element("span", "현재 화면", "ss-context-label"), select);
     const contextMeta = element("div", "", "ss-context-meta");
-    [["추적 ID", selected?.traceId || "미정"], ["현재 위치", `${index + 1} / ${included.length}`], ["버전", info.version || "v1.0"], ["경로", info.path || "미정"]].forEach(([label, value]) => {
+    [["추적 ID", selected?.traceId || "생성 전"], ["현재 위치", `${index + 1} / ${included.length}`], ["버전", info.version || "v1.0"], ["경로", info.path || "설정 전"]].forEach(([label, value]) => {
       const item = element("span", "", "ss-context-item");
       item.append(element("small", label), element("strong", value));
       contextMeta.append(item);
@@ -885,12 +889,12 @@
     back.addEventListener("click", () => window.navigate("screen-spec"));
     const heading = element("header", "", "ss-review-heading");
     heading.append(element("p", "AI DOCUMENT REVIEW", "eyebrow"), element("h1", "관점별 검토", "page-title"),
-      element("p", selected ? `${selected.name} 화면의 미정·충돌·누락을 직군별로 확인합니다.` : "검토할 화면을 선택해 주세요.", "lead"));
+      element("p", selected ? `${selected.name} 화면을 기획·디자인·개발·QA 관점에서 확인합니다.` : "검토할 화면을 선택해 주세요.", "lead"));
     const layout = element("div", "", "doc-workspace layout-two");
     const documentPanel = element("article", "", "document ss-review-document");
     documentPanel.append(element("p", "화면설계서 · 전용 검토", "eyebrow"), element("h2", selected?.name || "화면 미선택"));
     if (generated) {
-      const meta = element("p", `${generated.screenInfo?.path || selected?.path || "경로 미정"} · ${generated.screenInfo?.version || "v1.0"}`, "status-pill");
+      const meta = element("p", `${generated.screenInfo?.path || selected?.path || "경로 설정 전"} · ${generated.screenInfo?.version || "v1.0"}`, "status-pill");
       documentPanel.append(meta, element("p", selected?.purpose || "화면 목적이 없습니다.", "lead"));
       (generated.descriptions || []).forEach((description) => {
         const block = element("section", "", "req-card");
@@ -1114,10 +1118,11 @@
       root.replaceChildren(content);
       document.getElementById("viewContainer").scrollTop = 0;
       root.querySelector("dialog")?.showModal();
-    } catch (_) {
-      const error = element("p", "입력 문서 정보를 읽지 못했습니다. 페이지를 새로고침해 주세요.", "help");
-      error.setAttribute("role", "alert");
-      root.replaceChildren(error);
+    } catch (error) {
+      console.error("[ScreenSpec render]", error);
+      const errorMessage = element("p", "입력 문서 정보를 읽지 못했습니다. 페이지를 새로고침해 주세요.", "help");
+      errorMessage.setAttribute("role", "alert");
+      root.replaceChildren(errorMessage);
     }
   }
 

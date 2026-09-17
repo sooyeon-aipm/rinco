@@ -1396,7 +1396,7 @@
     const welcomeTitle = $("#sidebarChatHeader .chat-welcome-title");
     const welcomeDesc = $("#sidebarChatHeader .chat-welcome-desc");
     if (welcomeTitle) welcomeTitle.textContent = "화면설계서를 이어서 완성할까요?";
-    if (welcomeDesc) welcomeDesc.textContent = "실제 생성과 검토는 중앙 작업영역에서 진행할 수 있도록 연결해요.";
+    if (welcomeDesc) welcomeDesc.textContent = "원하는 작업을 말하면 해당 문서나 검토 화면으로 바로 안내할게요.";
     const chips = $$("#chatSuggestionChips [data-suggest]");
     if (chips[0]) {
       chips[0].dataset.suggest = context.selectedScreen
@@ -1439,7 +1439,7 @@
     const welcomeTitle = $("#sidebarChatHeader .chat-welcome-title");
     const welcomeDesc = $("#sidebarChatHeader .chat-welcome-desc");
     if (welcomeTitle) welcomeTitle.textContent = `${docType} 초안을 함께 완성할까요?`;
-    if (welcomeDesc) welcomeDesc.textContent = "실제 생성과 수정은 중앙 작업영역에서 진행하고, 여기서는 다음 작업으로 연결해요.";
+    if (welcomeDesc) welcomeDesc.textContent = "문서 작성, 검토, 업무 전달 중 필요한 다음 화면으로 바로 안내할게요.";
     const chips = $$("#chatSuggestionChips [data-suggest]");
     if (chips[0]) {
       chips[0].dataset.suggest = "주요 사용자는 누구이며, 지금 가장 불편한 점은 무엇인가요?";
@@ -1883,6 +1883,7 @@
           : prdDocument.prdInterview?.projectChatInterview || null;
         draft.document.prdInterview = {
           ...prdDocument.prdInterview,
+          mode: hasExistingPrd ? "existing" : (prdDocument.prdInterview?.mode || "new_document"),
           seedPrompt,
           answers: previousAnswers,
           sectionDrafts: previousAnswers,
@@ -3028,6 +3029,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         renderedHtml: null,
         sections: { overview: "", flow: "", requirements: [], exceptions: [], done: "" },
         prdInterview: {
+          mode: "new_version",
           answers: structuredClone(previous.prdInterview?.sectionDrafts || previous.prdInterview?.answers || {}),
           sectionDrafts: structuredClone(previous.prdInterview?.sectionDrafts || previous.prdInterview?.answers || {}),
           sectionProposals: structuredClone(previous.prdInterview?.sectionProposals || []),
@@ -3113,11 +3115,44 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     renderDocument();
   }
 
-  function completePrdRevision() {
+  function finalizeCurrentDocument() {
+    const current = state();
+    const document = current.document;
+    if (!document) return;
+    const pendingCount = (current.reviews || []).filter((item) => reviewMatchesDocument(item, document) && !item.applied).length;
+    const warning = pendingCount
+      ? `아직 반영하지 않은 피드백이 ${pendingCount}개 있습니다. 현재 상태로 이 버전을 완결할까요?`
+      : "현재 문서 버전을 완결할까요? 완결 후에도 다시 보완 상태로 되돌릴 수 있습니다.";
+    if (!window.confirm(warning)) return;
     save((draft) => {
-      if (draft.document?.docType !== "PRD") return;
-      draft.document.prdInterview = { ...draft.document.prdInterview, workflowStage: "ready_for_feature" };
+      if (!draft.document) return;
+      draft.document.status = "완결";
+      draft.document.finalizedAt = new Date().toISOString();
+      draft.document.finalizedByUser = true;
+      if (draft.document.docType === "PRD") {
+        draft.document.prdInterview = { ...draft.document.prdInterview, workflowStage: "ready_for_feature" };
+        draft.prdDocument = structuredClone(draft.document);
+      } else if (draft.document.docType === "기능정의서" || draft.document.docType === "기능명세서") {
+        draft.funcSpecDocument = structuredClone(draft.document);
+      }
     });
+    renderDocument();
+  }
+
+  function reopenCurrentDocument() {
+    save((draft) => {
+      if (!draft.document) return;
+      draft.document.status = "보완 중";
+      draft.document.finalizedAt = null;
+      draft.document.finalizedByUser = false;
+      if (draft.document.docType === "PRD") {
+        draft.document.prdInterview = { ...draft.document.prdInterview, workflowStage: "revision" };
+        draft.prdDocument = structuredClone(draft.document);
+      } else if (draft.document.docType === "기능정의서" || draft.document.docType === "기능명세서") {
+        draft.funcSpecDocument = structuredClone(draft.document);
+      }
+    });
+    navigate("document-draft");
     renderDocument();
   }
 
@@ -3165,6 +3200,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         </dl>
       </section>`;
     }).join("");
+  }
+
+  function selectPrdSection(sectionId) {
+    if (!PRD_CORE_SECTIONS.some((section) => section.id === sectionId)) return;
+    save((draft) => {
+      if (draft.document?.docType !== "PRD") return;
+      draft.document.prdInterview = { ...draft.document.prdInterview, activeSection: sectionId };
+    });
+    renderDocument();
+    window.requestAnimationFrame(() => {
+      const activeCard = document.querySelector(`#documentBodyDraft [data-prd-section="${CSS.escape(sectionId)}"]`);
+      if (!activeCard) return;
+      activeCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      activeCard.classList.add("prd-section-focus");
+      activeCard.querySelector(".prd-section-heading")?.focus({ preventScroll: true });
+      window.setTimeout(() => activeCard.classList.remove("prd-section-focus"), 1600);
+    });
   }
 
   function renderDocument() {
@@ -3218,14 +3270,14 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     if (aiStatus) {
       aiStatus.hidden = isFeatureSpecGenerating;
       aiStatus.className = `status-pill ${isCompleted ? "success" : "warning"}`;
-      aiStatus.innerHTML = `<span class="status-dot"></span>${isGenerating ? `${doc.docType} 생성 중` : (isCompleted ? "초안 생성 완료" : (hasDocument ? "AI와 초안 보완 중" : "작성 정보 확인 중"))}`;
+      aiStatus.innerHTML = `<span class="status-dot"></span>${isGenerating ? `${doc.docType} 생성 중` : (isCompleted ? "초안 준비 완료" : (hasDocument ? "초안 보완 중" : "문서 준비 전"))}`;
     }
     if (reviewPanel) {
       reviewPanel.style.display = isCompleted ? "block" : "none";
       if (isCompleted) {
         reviewPanel.innerHTML = `
-          <h3 style="margin:0 0 6px; font-size:15px; font-weight:700;">문서 초안 완결</h3>
-          <p class="help" style="margin-bottom:14px;">전달하기 전에 기획자·개발자·디자이너 관점에서 피드백을 확인하세요.</p>
+          <h3 style="margin:0 0 6px; font-size:15px; font-weight:700;">초안 검토 준비</h3>
+          <p class="help" style="margin-bottom:14px;">검토 화면에서 피드백을 선택해 반영한 뒤, 이 버전을 완결할지 직접 결정할 수 있습니다.</p>
           <button class="button primary-btn full" type="button" data-review-start>관점별 검토 시작하기 →</button>`;
       } else if (isGenerating) {
         reviewPanel.style.display = "block";
@@ -3285,23 +3337,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       setText("[data-doc-title]", isPrdIntake || isGenerating ? "PRD 생성" : "PRD / 기능정의서 생성 필요");
       $$("#draftTitle").forEach((title) => title.setAttribute("contenteditable", "false"));
       setText("[data-doc-version]", doc.version || "v1.0");
+      const proposals = Array.isArray(interview.sectionProposals) ? interview.sectionProposals : [];
+      const proposalStatus = proposals.length ? "ready" : (interview.proposalStatus || "idle");
+      const answerValues = interview.sectionDrafts || interview.answers || {};
+      const completedAnswerCount = PRD_CORE_SECTIONS.filter((section) => String(answerValues[section.id] || "").trim()).length;
       targets.forEach((body) => {
         if (isGenerating) {
           body.innerHTML = `
             <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>${doc.docType} 생성 중</span></div>
             <div class="prd-generation-wait" role="status" aria-live="polite">
               <h3>PRD 생성 중</h3>
-              <p>잠시만 기다려 주세요. 입력한 내용을 바탕으로 핵심 PRD를 생성합니다.</p>
+              <p>입력한 내용을 5개 핵심 섹션과 요구사항으로 정리하고 있어요.</p>
               <button class="button primary-btn prd-generation-button" type="button" disabled><span class="prd-loading-spinner" aria-hidden="true"></span><span class="prd-generation-message">${PRD_LOADING_MESSAGES[0]}</span></button>
             </div>
             <div class="prd-section-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>`;
           return;
         }
         if (!isPrdIntake) return;
-        const proposals = Array.isArray(interview.sectionProposals) ? interview.sectionProposals : [];
-        const proposalStatus = proposals.length ? "ready" : (interview.proposalStatus || "idle");
-        const answerValues = interview.sectionDrafts || interview.answers || {};
-        const completedAnswerCount = PRD_CORE_SECTIONS.filter((section) => String(answerValues[section.id] || "").trim()).length;
         if (proposalStatus !== "ready") {
           const failed = proposalStatus === "failed";
           body.innerHTML = `
@@ -3315,10 +3367,13 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             </div>`;
           return;
         }
+        const prdModeLabel = interview.mode === "new_version"
+          ? `새 PRD 버전 작성 중 · ${doc.version || "v1.0"}`
+          : (interview.mode === "existing" ? `기존 PRD 보완 중 · ${doc.version || "v1.0"}` : `새 PRD 작성 중 · ${doc.version || "v1.0"}`);
         body.innerHTML = `
-          <div class="doc-meta"><span class="status-pill success"><span class="status-dot"></span>AI 맞춤 제안 준비 완료</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
+          <div class="doc-meta"><span class="status-pill success"><span class="status-dot"></span>AI 맞춤 제안 준비 완료</span><span class="status-pill prd-mode-badge">${escapeHTML(prdModeLabel)}</span></div>
           <div class="prd-intake-content">
-            <h3>5개 핵심 섹션으로 PRD를 조립하세요</h3>
+            <h3>${escapeHTML(prdModeLabel)} — 5개 핵심 섹션</h3>
             <p class="help">각 섹션을 확인하고 오른쪽의 AI 선택지를 반영하세요. 초안은 직접 수정할 수도 있습니다.</p>
             <div class="prd-section-form">
               ${PRD_CORE_SECTIONS.map((section, index) => {
@@ -3327,19 +3382,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                   ? `<div class="prd-requirement-preview">${proposal.requirements.map((item) => `<span>${escapeHTML(item.id)} · ${escapeHTML(item.title)}</span>`).join("")}</div>`
                   : "";
                 return `<section class="prd-section-card ${interview.activeSection === section.id ? "is-active" : ""}" data-prd-section="${section.id}">
-                  <button type="button" class="prd-section-heading" data-prd-section-select="${section.id}"><span>${index + 1}</span><strong>${escapeHTML(proposal.title || section.label)}</strong></button>
+                  <button type="button" class="prd-section-heading" data-prd-section-select="${section.id}" ${interview.activeSection === section.id ? 'aria-current="step"' : ""}><span>${index + 1}</span><strong>${escapeHTML(proposal.title || section.label)}</strong></button>
                   <div class="prd-section-draft">${escapeHTML(answerValues[section.id] || "").replace(/\n/g, "<br>")}</div>
                   ${requirementPreview}
                 </section>`;
               }).join("")}
               ${interview.generationError ? `<p class="help error" role="alert">PRD 생성 실패: ${escapeHTML(interview.generationError)} 다시 시도해 주세요.</p>` : ""}
-              <p class="prd-intake-validation-summary" aria-live="polite">AI가 만든 5개 핵심 섹션입니다. 오른쪽 선택지로 현재 섹션만 보완하세요. (${completedAnswerCount}/5)</p>
+              <p class="prd-intake-validation-summary" aria-live="polite">5개 핵심 섹션을 모두 확인해 주세요. 오른쪽 선택지는 현재 섹션에만 추가됩니다. (${completedAnswerCount}/5)</p>
             </div>
           </div>`;
       });
 
-      const proposals = Array.isArray(interview.sectionProposals) ? interview.sectionProposals : [];
-      const proposalStatus = proposals.length ? "ready" : (interview.proposalStatus || "idle");
       if (reviewPanel) {
         reviewPanel.style.display = "block";
         if (proposalStatus === "ready") {
@@ -3348,8 +3401,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
           const activeIndex = Math.max(0, PRD_CORE_SECTIONS.findIndex((section) => section.id === activeSection));
           const selected = new Set(interview.selectedChips?.[activeProposal?.key] || []);
           reviewPanel.innerHTML = `
-            <h3>AI 선택지 · ${escapeHTML(activeProposal?.title || "핵심 섹션")}</h3>
-            <p class="help">필요한 내용을 선택하면 현재 섹션에 바로 반영됩니다.</p>
+            <h3>추천 내용 · ${escapeHTML(activeProposal?.title || "핵심 섹션")}</h3>
+            <p class="help" role="status">현재 ${activeIndex + 1}/5단계 · 필요한 내용을 선택하면 현재 섹션에 바로 반영됩니다.</p>
             <div class="prd-section-tabs">${PRD_CORE_SECTIONS.map((section, index) => `<button type="button" class="prd-section-tab ${activeSection === section.id ? "is-active" : ""}" data-prd-section-select="${section.id}" aria-label="${escapeHTML(section.label)}">${index + 1}</button>`).join("")}</div>
             <div class="prd-choice-chips">${(activeProposal?.chips || []).map((chip) => `<button type="button" class="prd-choice-chip ${selected.has(chip.id) ? "is-selected" : ""}" data-prd-chip="${escapeHTML(chip.id)}" data-prd-chip-section="${escapeHTML(activeProposal.key)}">${escapeHTML(chip.label)}</button>`).join("")}</div>
             <div class="prd-step-actions">
@@ -3359,23 +3412,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
                 : `<button class="button primary-btn" type="button" data-prd-generate ${completedAnswerCount < PRD_CORE_SECTIONS.length ? "disabled" : ""}>✨ PRD 초안 완성하기</button>`}
             </div>`;
         } else {
-          reviewPanel.innerHTML = `<h3>AI 섹션 제안</h3><p class="help">${proposalStatus === "failed" ? escapeHTML(interview.proposalError || "제안 생성에 실패했습니다.") : "프로젝트 맥락을 분석하고 있습니다."}</p>${proposalStatus === "failed" ? '<button class="button primary-btn full" type="button" data-prd-proposal-retry>다시 시도</button>' : ""}`;
+          reviewPanel.innerHTML = `<h3>이 섹션에 추가할 내용</h3><p class="help">${proposalStatus === "failed" ? escapeHTML(interview.proposalError || "선택지를 불러오지 못했습니다.") : "프로젝트 자료에서 선택지를 준비하고 있어요."}</p>${proposalStatus === "failed" ? '<button class="button primary-btn full" type="button" data-prd-proposal-retry>다시 시도</button>' : ""}`;
         }
       }
 
       if (proposalStatus === "idle") queueMicrotask(() => window.LingoRequestPrdSectionProposals?.());
       $$('[data-prd-proposal-retry]').forEach((button) => button.addEventListener("click", () => window.LingoRequestPrdSectionProposals?.()));
       $$('[data-prd-section-select]').forEach((button) => button.addEventListener("click", () => {
-        save((draft) => {
-          draft.document.prdInterview = { ...draft.document.prdInterview, activeSection: button.dataset.prdSectionSelect };
-        });
-        renderDocument();
+        selectPrdSection(button.dataset.prdSectionSelect);
       }));
       $$('[data-prd-section-next]').forEach((button) => button.addEventListener("click", () => {
-        save((draft) => {
-          draft.document.prdInterview = { ...draft.document.prdInterview, activeSection: button.dataset.prdSectionNext };
-        });
-        renderDocument();
+        selectPrdSection(button.dataset.prdSectionNext);
       }));
       $$('[data-prd-chip]').forEach((button) => button.addEventListener("click", () => {
         const sectionKey = button.dataset.prdChipSection;
@@ -3442,24 +3489,23 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     const flow = getDocumentFlowState(s);
     const historicalPrd = doc.docType === "PRD" && !isLatestPrd(s, doc);
     const isFeatureSpec = doc.docType === "기능명세서" || doc.docType === "기능정의서";
+    const isFinalized = doc.status === "완결" || Boolean(doc.finalizedAt);
     const nextDocumentLabel = isFeatureSpec
       ? (flow.screen.exists ? "화면설계서 보기" : "화면설계서 생성")
       : (flow.feature.exists ? "기능정의서 보기" : "기능정의서 생성");
-    const nextDocumentAction = isFeatureSpec ? "data-screen-spec-next" : "data-feature-spec-next";
     const prdWorkflowStage = getPrdWorkflowStage(doc);
-    const prdNextStepCard = prdWorkflowStage === "review"
-      ? { title: "다음 단계: 관점별 검토", description: "기능정의서 생성 전, 직군별 피드백을 확인하세요.", action: "data-review-start", label: "관점별 검토 시작하기" }
-      : prdWorkflowStage === "revision"
-        ? { title: "다음 단계: PRD 보완", description: "검토 내용을 문서에 반영한 뒤 다음 단계로 진행하세요.", action: "data-prd-revision-complete", label: "PRD 보완 완료" }
-        : { title: "다음 단계: 기능정의서", description: "보완된 PRD를 바탕으로 기능정의서를 생성하세요.", action: "data-feature-spec-next", label: nextDocumentLabel };
 
     const reviewActions = document.querySelector("#view-role-review .review-actions");
     if (reviewActions) {
       reviewActions.innerHTML = historicalPrd
         ? '<p class="help">이 PRD 버전과 연결된 다음 문서는 확인할 수 없습니다.</p>'
         : isFeatureSpec
-          ? `<div class="next-step-card"><strong>다음 단계: 화면설계서</strong><p class="help">검토한 기능을 바탕으로 화면설계서를 생성하세요.</p><button class="button primary-btn full" type="button" data-screen-spec-next>${nextDocumentLabel} →</button></div>`
-          : `<div class="next-step-card"><strong>${prdNextStepCard.title}</strong><p class="help">${prdNextStepCard.description}</p><button class="button primary-btn full" type="button" ${prdNextStepCard.action}>${prdNextStepCard.label} →</button></div>`;
+          ? (isFinalized
+            ? `<div class="next-step-card document-finalized-card"><strong>✓ 기능정의서 ${escapeHTML(doc.version || "v1.0")} 완결</strong><p class="help">이 버전을 기준으로 화면설계서를 진행합니다.</p><button class="button primary-btn full" type="button" data-screen-spec-next>${nextDocumentLabel} →</button><button class="button ghost-btn full" type="button" data-document-reopen>완결 취소하고 보완하기</button></div>`
+            : `<div class="next-step-card"><strong>기능정의서 완결 여부</strong><p class="help">피드백 반영을 더 진행하거나, 현재 버전을 화면설계 기준으로 완결하세요.</p><button class="button ghost-btn full" type="button" data-prd-revision>문서로 돌아가 보완하기</button><button class="button primary-btn full" type="button" data-document-finalize>현재 버전 완결하기</button></div>`)
+          : (prdWorkflowStage === "ready_for_feature" || isFinalized
+            ? `<div class="next-step-card document-finalized-card"><strong>✓ PRD ${escapeHTML(doc.version || "v1.0")} 완결</strong><p class="help">이 버전을 기준으로 기능정의서를 진행합니다.</p><button class="button primary-btn full" type="button" data-feature-spec-next>${nextDocumentLabel} →</button><button class="button ghost-btn full" type="button" data-document-reopen>완결 취소하고 보완하기</button></div>`
+            : `<div class="next-step-card"><strong>PRD 완결 여부</strong><p class="help">피드백 반영을 더 진행하거나, 현재 버전을 기능정의 기준으로 완결하세요.</p><button class="button ghost-btn full" type="button" data-prd-revision>문서로 돌아가 보완하기</button><button class="button primary-btn full" type="button" data-document-finalize>현재 버전 완결하기</button></div>`);
     }
 
     let markup = "";
@@ -3521,6 +3567,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         <div class="doc-meta" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
           <span class="status-pill success"><span class="status-dot"></span>${doc.status}</span>
           <span class="status-pill">문서 버전 ${doc.version}</span>
+          ${doc.docType === "PRD" ? `<span class="status-pill prd-mode-badge">${historicalPrd ? "이전 PRD 열람 중" : (doc.prdInterview?.mode === "new_version" ? "새 PRD 버전" : "현재 PRD")}</span>` : ""}
           <span class="status-pill" style="background:${docBg}; color:${docColor};"><span class="status-dot" style="background:${docColor};"></span>${docLabel}</span>
           ${editStatusBadge}
           <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
@@ -3572,17 +3619,17 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     // 실시간 자동 저장 인디케이터 제어 함수
     let saveTimeout = null;
     function notifyDocSave(saveState) {
-      const badge = $("#docSaveBadge");
-      if (!badge) return;
-      if (saveState === "saving") {
-        badge.style.background = "#fff8e6";
-        badge.style.color = "#b76e00";
-        badge.innerHTML = `<span class="status-dot" style="background:#b76e00;"></span><span>저장 중...</span>`;
-      } else if (saveState === "saved") {
-        badge.style.background = "#eef8f2";
-        badge.style.color = "#087443";
-        badge.innerHTML = `<span class="status-dot" style="background:#087443;"></span><span>✓ 자동 저장 완료</span>`;
-      }
+      $$("#docSaveBadge").forEach((badge) => {
+        if (saveState === "saving") {
+          badge.style.background = "#fff8e6";
+          badge.style.color = "#b76e00";
+          badge.innerHTML = `<span class="status-dot" style="background:#b76e00;"></span><span>저장 중...</span>`;
+        } else if (saveState === "saved") {
+          badge.style.background = "#eef8f2";
+          badge.style.color = "#087443";
+          badge.innerHTML = `<span class="status-dot" style="background:#087443;"></span><span>✓ 자동 저장 완료</span>`;
+        }
+      });
     }
 
     // A. 문서 제목 실시간 직접 수정 리스너 (AI 문서작성 및 관점별 검토 연동)
@@ -3605,8 +3652,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
     });
 
     // B. 비주얼 인라인 직접 편집 리스너
-    const inlineEditor = $("#docInlineEditor");
-    if (inlineEditor) {
+    $$(".document-body #docInlineEditor").forEach((inlineEditor) => {
       inlineEditor.oninput = () => {
         notifyDocSave("saving");
         clearTimeout(saveTimeout);
@@ -3615,6 +3661,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
             const clone = inlineEditor.cloneNode(true);
             clone.querySelectorAll(".func-table-toolbar").forEach((el) => el.remove());
             draft.document.renderedHtml = clone.innerHTML;
+            if (draft.document.docType === "PRD") draft.prdDocument = structuredClone(draft.document);
+            if (draft.document.docType === "기능정의서" || draft.document.docType === "기능명세서") draft.funcSpecDocument = structuredClone(draft.document);
           });
           notifyDocSave("saved");
         }, 500);
@@ -3622,7 +3670,7 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
 
       // B-1. 3. 기능 목록 테이블 '행추가', '열추가' 컨트롤 바인딩
       attachFuncListTableControls(inlineEditor);
-    }
+    });
 
     function attachFuncListTableControls(editor) {
       if (!editor) return;
@@ -5387,8 +5435,11 @@ ${currentPathStr}
     $$("[data-prd-revision]").forEach((btn) => {
       btn.onclick = () => beginPrdRevision();
     });
-    $$("[data-prd-revision-complete]").forEach((btn) => {
-      btn.onclick = () => completePrdRevision();
+    $$("[data-document-finalize]").forEach((btn) => {
+      btn.onclick = () => finalizeCurrentDocument();
+    });
+    $$("[data-document-reopen]").forEach((btn) => {
+      btn.onclick = () => reopenCurrentDocument();
     });
 
     const refList = $("#referenceDocsList");
@@ -5556,13 +5607,30 @@ ${currentPathStr}
       .map(normalizeAnchor)
       .filter((value) => value && value !== "문서 전체");
     const anchors = Array.from(root.querySelectorAll("[data-document-anchor]"));
-    const target = anchors.find((node) => candidates.some((candidate) => {
+    const exactTarget = anchors.find((node) => candidates.some((candidate) => {
       const anchor = normalizeAnchor(node.dataset.documentAnchor);
       return anchor === candidate || anchor.includes(candidate) || candidate.includes(anchor);
-    })) || root.querySelector("#docInlineEditor");
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-    target?.classList.add("document-review-highlight");
-    window.setTimeout(() => target?.classList.remove("document-review-highlight"), 1800);
+    }));
+    const textTarget = !exactTarget && candidates.length
+      ? Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, tr, .req-card, li, p")).find((node) => {
+        const content = normalizeAnchor(node.textContent);
+        return candidates.some((candidate) => content.includes(candidate));
+      })
+      : null;
+    const target = exactTarget || textTarget || root.querySelector("#docInlineEditor");
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("document-review-highlight");
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+    const live = $("#reviewLive");
+    if (live) {
+      live.textContent = exactTarget || textTarget
+        ? `✓ 왼쪽 문서의 '${item.target || item.documentAnchor || "관련 항목"}' 위치로 이동했습니다.`
+        : "정확한 항목을 찾지 못해 문서 본문 시작 위치로 이동했습니다.";
+      live.className = exactTarget || textTarget ? "help status-pill success" : "help status-pill warning";
+    }
+    window.setTimeout(() => target.classList.remove("document-review-highlight"), 1800);
   }
 
   function activateReviewTarget() {
@@ -5720,6 +5788,7 @@ ${currentPathStr}
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
           ${priorityBadge(item.priority)}
           ${isTargetMatched ? `<span class="status-pill" style="font-size:11px; background:#dbeafe; color:#1d4ed8; font-weight:700;">연계 기능: ${escapeHTML(selFid)}</span>` : ""}
+          <span class="status-pill ${item.applied ? "success" : "warning"}" data-review-application-state>${item.applied ? "✓ 문서 반영됨" : "미반영"}</span>
         </div>
         <dl class="review-summary" style="display:grid; gap:10px; margin:0 0 12px; font-size:13.5px; line-height:1.6;">
           <div><dt style="font-weight:700; color:#475569;">관련 항목</dt><dd style="margin:2px 0 0;">${escapeHTML(item.target || "문서 전체")}</dd></div>
@@ -5730,10 +5799,11 @@ ${currentPathStr}
         <button class="button ghost-btn" type="button" data-toggle-feedback="${escapeHTML(item.id)}" style="padding:4px 0; font-size:12.5px;">자세히 보기</button>
         <div data-feedback-detail="${escapeHTML(item.id)}" hidden>
           <p style="margin:0 0 10px; font-size:12.5px; color:#64748b;"><strong>📍 근거:</strong> ${escapeHTML(item.evidence)}${item.evidenceLocation ? ` (${escapeHTML(item.evidenceLocation)})` : ""}${item.infoState ? ` · <code>${escapeHTML(item.infoState)}</code>` : ""}</p>
+          ${item.applied ? `<p class="review-application-detail"><strong>반영 위치:</strong> ${escapeHTML(item.appliedAnchor || item.target || "문서 변경 이력")}<br><strong>반영 내용:</strong> ${escapeHTML(item.appliedText || item.suggestion || "")}</p>` : ""}
         </div>
         <div class="review-actions" style="display:flex; gap:8px;">
           <button class="button ghost-btn" type="button" data-feedback-jump="${escapeHTML(item.id)}">문서 위치로 이동</button>
-          <button class="button primary" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>${item.applied ? "✓ 문서 반영 완료" : "문서에 반영"}</button>
+          <button class="button primary-btn" type="button" data-apply-review="${item.id}" ${item.applied ? "disabled" : ""}>${item.applied ? "✓ 문서 반영 완료" : "문서에 반영"}</button>
         </div>
       </article>
       `;
@@ -5757,12 +5827,44 @@ ${currentPathStr}
     $$("[data-apply-review]").forEach((button) => button.addEventListener("click", () => applyReview(button.dataset.applyReview)));
   }
 
+  function applyFeedbackToMarkdown(markdown, item, text) {
+    const source = String(markdown || "").trim();
+    if (!source) return source;
+    const target = String(item.target || item.documentAnchor || "문서 전체").trim();
+    const marker = `[${item.role} 검토 반영 · ${target}]`;
+    if (source.includes(marker)) return source;
+    const block = `> **${escapeMarkdownPipe(marker)}** ${escapeMarkdownPipe(text)}`;
+    const targetKeys = [item.documentAnchor, item.target, item.evidenceLocation]
+      .map(normalizeAnchor)
+      .filter((value) => value && value !== "문서 전체");
+    const lines = source.split(/\r?\n/);
+    const headingIndex = lines.findIndex((line) => /^#{1,5}\s+/.test(line) && targetKeys.some((key) => normalizeAnchor(line).includes(key)));
+    if (headingIndex >= 0) {
+      lines.splice(headingIndex + 1, 0, "", block);
+      return lines.join("\n");
+    }
+    const textIndex = lines.findIndex((line) => !/^\s*\|/.test(line) && targetKeys.some((key) => normalizeAnchor(line).includes(key)));
+    if (textIndex >= 0) {
+      lines.splice(textIndex + 1, 0, "", block);
+      return lines.join("\n");
+    }
+    const historyIndex = lines.findIndex((line) => /^##\s+검토 반영 내역\s*$/.test(line));
+    if (historyIndex >= 0) {
+      lines.splice(historyIndex + 1, 0, `- ${marker} ${escapeMarkdownPipe(text)}`);
+      return lines.join("\n");
+    }
+    return `${source}\n\n## 검토 반영 내역\n- ${marker} ${escapeMarkdownPipe(text)}`;
+  }
+
   function applyReview(id, customText) {
     if (activeReviewTarget?.kind === "screen_spec") {
       const item = activeReviewTarget.reviews.find((review) => review.id === id);
       if (!item) return;
       item.applied = true;
       if (customText) item.suggestion = customText;
+      item.appliedAt = new Date().toISOString();
+      item.appliedText = customText || item.suggestion || "";
+      item.appliedAnchor = item.target || item.elementId || "화면 전체";
       renderReviews(item.role);
       const live = $("#reviewLive");
       if (live) {
@@ -5776,6 +5878,9 @@ ${currentPathStr}
       if (!item) return;
       item.applied = true;
       const text = customText || item.suggestion;
+      item.appliedAt = new Date().toISOString();
+      item.appliedText = text;
+      item.appliedAnchor = item.target || item.documentAnchor || "문서 변경 이력";
 
       if (!draft.document) draft.document = {};
       const isFuncSpec = draft.document.docType === "기능명세서" || draft.document.docType === "기능정의서";
@@ -5809,12 +5914,11 @@ ${currentPathStr}
       } else {
         draft.document.sections.exceptions.push(`${item.target || "검토"} [${item.role}]: ${text}`);
       }
-      draft.document.version = "v1.0";
-      draft.document.status = "직무 관점 검토 반영 완료";
+      draft.document.status = "검토 반영 중";
 
       // 4. 기능명세서 / PRD 마크다운 본문에도 반영
       if (draft.document.markdownContent) {
-        let md = draft.document.markdownContent;
+        let md = applyFeedbackToMarkdown(draft.document.markdownContent, item, text);
 
         if (isFuncSpec) {
           // 기능정의서: '## 9. 직군별 검토 현황' 테이블 상태 갱신
@@ -5851,7 +5955,14 @@ ${currentPathStr}
         }
 
         draft.document.markdownContent = md;
-        draft.document.renderedHtml = null; // 마크다운 재렌더링 유도
+        if (!draft.document.renderedHtml) draft.document.renderedHtml = null;
+      }
+
+      if (draft.document.renderedHtml) {
+        const reviewMarker = `data-review-application="${escapeHTML(item.id)}"`;
+        if (!draft.document.renderedHtml.includes(reviewMarker)) {
+          draft.document.renderedHtml += `<aside class="confirmed-change review-applied-block" ${reviewMarker} data-document-anchor="${escapeHTML(item.appliedAnchor)}"><strong>${escapeHTML(item.role)} 검토 반영 · ${escapeHTML(item.appliedAnchor)}</strong><p>${escapeHTML(text)}</p></aside>`;
+        }
       }
 
       // 5. funcSpecDocument / prdDocument 캐시 즉시 동기화

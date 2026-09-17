@@ -152,12 +152,47 @@ async function runHandoff() {
   };
 }
 
+function setupScreenPreviewState() {
+  const workspace = LingoStore.get();
+  const screenId = "screen-sandbox-test";
+  workspace.screenSpec = {
+    documentId: "44444444-4444-4444-8444-444444444444",
+    version: "v1.0",
+    selectedScreenId: screenId,
+    proposal: {
+      status: "confirmed",
+      sourceInputs: {},
+      screens: [{ id: screenId, traceId: "SCR-001", name: "홈", path: "/home", purpose: "홈 확인", included: true, sourceRefs: ["FEAT-001"] }]
+    },
+    generatedScreens: {
+      [screenId]: {
+        screenInfo: { id: screenId, name: "홈", path: "/home", version: "v1.0" },
+        screen: {
+          width: 390,
+          html: '<main data-screen-id="screen-sandbox-test"><button data-spec-id="E1">시작</button><script>console.error("unsafe-html-script")</script></main>',
+          css: 'body{color:#111}</style><script>console.error("unsafe-css-script")</script><style>'
+        },
+        descriptions: [{ elementId: "E1", label: "1", title: "시작", description: "시작 버튼", basis: "기능정의서", sourceRefs: ["FEAT-001"] }],
+        reviews: []
+      }
+    }
+  };
+  LingoStore.set(workspace);
+  navigate("screen-spec");
+  return true;
+}
+
 async function main() {
-  process.env.PORT = "8098";
-  process.env.HOST = "127.0.0.1";
-  const server = http.createServer(handleRequest);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const appPort = server.address().port;
+  const externalBaseUrl = String(process.env.MVP_BASE_URL || "").replace(/\/$/, "");
+  let server = null;
+  let appUrl = externalBaseUrl;
+  if (!appUrl) {
+    process.env.PORT = "8098";
+    process.env.HOST = "127.0.0.1";
+    server = http.createServer(handleRequest);
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    appUrl = "http://127.0.0.1:" + server.address().port;
+  }
   const debugPort = 9342;
   const profileDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rinco-edge-"));
   const edge = spawn("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", [
@@ -168,7 +203,7 @@ async function main() {
     "--disable-background-networking",
     "--remote-debugging-port=" + debugPort,
     "--user-data-dir=" + profileDirectory,
-    "http://127.0.0.1:" + appPort + "/#/home"
+    appUrl + "/#/home"
   ], { stdio: "ignore", windowsHide: true });
 
   let socket;
@@ -176,7 +211,7 @@ async function main() {
     const target = await poll(async () => {
       const response = await fetch("http://127.0.0.1:" + debugPort + "/json/list");
       const pages = await response.json();
-      return pages.find((item) => item.type === "page" && item.url.includes(String(appPort)));
+      return pages.find((item) => item.type === "page" && item.url.startsWith(appUrl));
     }, 15000);
     socket = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
@@ -194,8 +229,12 @@ async function main() {
         pending.delete(message.id);
         return message.error ? callbacks.reject(new Error(message.error.message)) : callbacks.resolve(message.result);
       }
-      if (message.method === "Runtime.exceptionThrown") runtimeErrors.push(message.params.exceptionDetails.text);
-      if (message.method === "Log.entryAdded" && message.params.entry.level === "error") runtimeErrors.push(message.params.entry.text);
+      if (message.method === "Runtime.exceptionThrown") {
+        runtimeErrors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+      }
+      if (message.method === "Log.entryAdded" && (message.params.entry.level === "error" || /Blocked script execution/i.test(message.params.entry.text))) {
+        runtimeErrors.push(message.params.entry.text);
+      }
       if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
         runtimeErrors.push(message.params.args.map((item) => item.value || item.description || "").join(" "));
       }
@@ -214,19 +253,50 @@ async function main() {
     await send("Runtime.enable");
     await send("Log.enable");
     await poll(() => evaluate("Boolean(window.LingoStore && window.navigate)"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await wait(200);
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), true);
+    const mobileLayout = await evaluate("(() => { const selectors = ['.simple-header', '.auth-actions', '.landing-title', '.landing-lead', '.landing-actions', ...Array.from(document.querySelectorAll('.principle-card')).map((_, index) => `.principle-card:nth-child(${index + 1})`)]; return selectors.map((selector) => { const node = document.querySelector(selector); const rect = node?.getBoundingClientRect(); return { selector, left: rect?.left, right: rect?.right, width: rect?.width }; }); })()");
+    mobileLayout.forEach((item) => {
+      assert.ok(item.left >= -1 && item.right <= 391, `Mobile element is clipped: ${JSON.stringify(item)}`);
+    });
+    if (process.env.MVP_SCREENSHOT_PATH) {
+      const capture = await send("Page.captureScreenshot", { format: "png", fromSurface: true });
+      fs.writeFileSync(path.resolve(process.env.MVP_SCREENSHOT_PATH), capture.data, "base64");
+    }
+    await send("Emulation.clearDeviceMetricsOverride");
+    assert.equal(await evaluate("document.fonts.ready.then(() => document.fonts.check('16px \\\"Wanted Sans\\\"'))"), true);
+    assert.equal(await evaluate("getComputedStyle(document.body).fontFamily.includes('Wanted Sans')"), true);
 
     assert.equal(await evaluate("(" + setupPrdState.toString() + ")()"), true);
     await wait(300);
     const prdDebug = await evaluate("({route:location.hash,setup:LingoStore.get().setupComplete,view:LingoStore.get().document?.prdInterview?.view,proposalCount:LingoStore.get().document?.prdInterview?.sectionProposals?.length||0,body:document.querySelector('#documentBodyDraft')?.textContent?.slice(0,120)||''})");
     if (prdDebug.route !== "#/document-draft" || prdDebug.proposalCount !== 5) throw new Error("PRD route setup failed: " + JSON.stringify(prdDebug));
     await poll(() => evaluate("document.querySelectorAll('#documentBodyDraft .prd-section-card').length === 5"));
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#view-document-draft .ai-panel')).display !== 'none'"), true);
     assert.equal(await evaluate("document.querySelectorAll('#view-document-draft textarea').length"), 0);
     await evaluate("document.querySelector('#docReviewPanel .prd-choice-chip').click()");
     await poll(() => evaluate("document.querySelector('#documentBodyDraft .prd-section-draft').textContent.includes('진료와 생활 기록')"));
+    await evaluate("document.querySelector('#docReviewPanel [data-prd-section-select=\"requirements\"]').click()");
+    await poll(() => evaluate("Boolean(document.querySelector('#docReviewPanel [data-prd-section-next=\"journey\"]'))"));
+    await evaluate("document.querySelector('#docReviewPanel [data-prd-section-next=\"journey\"]').click()");
+    await poll(() => evaluate("LingoStore.get().document.prdInterview.activeSection === 'journey'"));
+    assert.equal(await evaluate("document.querySelector('#documentBodyDraft [data-prd-section=\"journey\"] .prd-section-heading').getAttribute('aria-current')"), "step");
 
     assert.equal(await evaluate("(" + setupReviewState.toString() + ")()"), true);
     await poll(() => evaluate("document.querySelectorAll('#reviewList .review-card').length === 1"));
     assert.equal(await evaluate("['관련 항목','문제','영향','권장 반영안'].every((label) => document.querySelector('#reviewList').textContent.includes(label))"), true);
+    await evaluate("document.querySelector('#reviewList [data-apply-review]').click()");
+    await poll(() => evaluate("LingoStore.get().reviews[0]?.applied === true"));
+    assert.equal(await evaluate("LingoStore.get().document.markdownContent.includes('검토 반영')"), true);
+    assert.equal(await evaluate("document.querySelector('#reviewList [data-review-application-state]').textContent.includes('문서 반영됨')"), true);
+    await evaluate("document.querySelector('#reviewList [data-feedback-jump]').click()");
+    assert.equal(await evaluate("document.querySelector('#reviewLive').textContent.includes('이동했습니다')"), true);
+    await evaluate("window.confirm = () => true; document.querySelector('[data-document-finalize]').click()");
+    await poll(() => evaluate("LingoStore.get().document.status === '완결'"));
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-document-reopen]'))"), true);
+    await evaluate("document.querySelector('[data-document-reopen]').click()");
+    await poll(() => evaluate("LingoStore.get().document.status === '보완 중' && location.hash === '#/document-draft'"));
 
     const handoff = await evaluate("(" + runHandoff.toString() + ")()");
     assert.deepEqual([handoff.cards, handoff.previews, handoff.route, handoff.taskCount, handoff.recentTask], [3, 3, "#/tasks", 6, true]);
@@ -235,13 +305,28 @@ async function main() {
       "33333333-3333-4333-8333-333333333333",
       "44444444-4444-4444-8444-444444444444"
     ]);
+    const completionChoice = await evaluate("(() => { const select = Array.from(document.querySelectorAll('#taskList [data-task-status]')).find((item) => item.value !== '완료'); if (!select) return null; const before = LingoStore.get().tasks.find((task) => task.id === select.dataset.taskStatus)?.status; select.value = '완료'; select.dispatchEvent(new Event('change', { bubbles: true })); return { id: select.dataset.taskStatus, before }; })()");
+    assert.ok(completionChoice?.id);
+    await poll(() => evaluate("Boolean(document.querySelector('.task-completion-review'))"));
+    assert.equal(await evaluate(`LingoStore.get().tasks.find((task) => task.id === ${JSON.stringify(completionChoice.id)})?.status`), completionChoice.before);
+    await evaluate("document.querySelector('.task-completion-review [data-close]').click()");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-task-document=\"22222222-2222-4222-8222-222222222222\"]'))"));
+    await evaluate("document.querySelector('[data-task-document=\"22222222-2222-4222-8222-222222222222\"]').click()");
+    await poll(() => evaluate("location.hash === '#/document-draft'"));
+    assert.equal(await evaluate("LingoStore.get().document.id"), "22222222-2222-4222-8222-222222222222");
+    assert.equal(await evaluate("(" + setupScreenPreviewState.toString() + ")()"), true);
+    await wait(600);
+    const screenDebug = await evaluate("({ route: location.hash, text: document.querySelector('#view-screen-spec')?.textContent?.slice(0, 300), hasFrame: Boolean(document.querySelector('#view-screen-spec iframe.ss-canvas-frame')?.contentDocument?.body) })");
+    if (!screenDebug.hasFrame) throw new Error("Screen preview setup failed: " + JSON.stringify({ screenDebug, runtimeErrors }));
+    assert.equal(await evaluate("document.querySelector('#view-screen-spec iframe.ss-canvas-frame').contentDocument.querySelectorAll('script').length"), 0);
+    assert.equal(await evaluate("document.querySelector('#view-screen-spec iframe.ss-canvas-frame').srcdoc.toLowerCase().includes('<script')"), false);
     await wait(400);
     assert.deepEqual(runtimeErrors.filter((message) => !/ResizeObserver loop/i.test(message)), []);
     console.log("Browser E2E passed: PRD chips, review cards, handoff, task-limit bypass, dashboard, console errors=0");
   } finally {
     try { socket?.close(); } catch (_) {}
     edge.kill();
-    await new Promise((resolve) => server.close(resolve));
+    if (server) await new Promise((resolve) => server.close(resolve));
     await wait(150);
     if (profileDirectory.startsWith(os.tmpdir())) fs.rmSync(profileDirectory, { recursive: true, force: true });
   }

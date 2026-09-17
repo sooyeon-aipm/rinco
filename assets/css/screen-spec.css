@@ -96,7 +96,7 @@
 
 @media (max-width:1100px) {
   #view-screen-spec .ss-workspace { grid-template-columns:1fr; }
-  #view-screen-spec .ss-right { position:static; max-height:none; }
+  #view-screen-spec .ss-right { order:-1; position:static; width:100%; max-height:none; overflow:visible; }
 }
 
 @media (max-width:700px) {

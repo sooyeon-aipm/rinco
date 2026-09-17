@@ -47,6 +47,59 @@
     return status === "진행 중" ? "doing" : (status === "검토 필요" ? "review" : "done");
   }
 
+  function linkedDocuments(task) {
+    const workspace = state();
+    const ids = new Set([task.documentId, task.source?.id, ...(task.artifactDocumentIds || [])].filter(Boolean));
+    if (workspace.handoff?.documentId && ids.has(workspace.handoff.documentId)) {
+      (workspace.handoff.artifacts || []).forEach((artifact) => {
+        if (artifact.documentId) ids.add(artifact.documentId);
+      });
+    }
+    const documents = [workspace.document, workspace.prdDocument, ...(workspace.prdVersions || []), workspace.funcSpecDocument]
+      .filter(Boolean);
+    const results = [];
+    ids.forEach((id) => {
+      const document = documents.find((item) => item.id === id);
+      if (document) {
+        const type = document.docType === "PRD" ? "PRD" : "기능정의서";
+        results.push({ id, type, label: `${type} ${document.version || ""}`.trim() });
+        return;
+      }
+      if (workspace.screenSpec?.documentId === id) {
+        results.push({ id, type: "화면설계서", label: `화면설계서 ${workspace.screenSpec.version || ""}`.trim() });
+      }
+    });
+    return results.filter((item, index, array) => array.findIndex((candidate) => candidate.id === item.id) === index);
+  }
+
+  function openTaskDocument(documentId) {
+    const workspace = state();
+    if (workspace.screenSpec?.documentId === documentId) {
+      window.navigate("screen-spec");
+      return true;
+    }
+    const documents = [workspace.document, workspace.prdDocument, ...(workspace.prdVersions || []), workspace.funcSpecDocument]
+      .filter(Boolean);
+    const target = documents.find((item) => item.id === documentId);
+    if (!target) {
+      const status = $("#taskDatabaseStatus");
+      if (status) status.textContent = "연결된 문서를 찾지 못했습니다. 프로젝트를 새로고침한 뒤 다시 시도해 주세요.";
+      return false;
+    }
+    const next = state();
+    next.document = structuredClone(target);
+    next.reviews = structuredClone(target.reviews || []);
+    window.LingoStore.set(next);
+    window.navigate("document-draft");
+    return true;
+  }
+
+  function documentLinks(task) {
+    const documents = linkedDocuments(task);
+    if (!documents.length) return '<span class="help">연결 문서 없음</span>';
+    return `<div class="task-document-links">${documents.map((document) => `<button type="button" class="task-document-link" data-task-document="${esc(document.id)}">${esc(document.label)}</button>`).join("")}</div>`;
+  }
+
   function render() {
     const list = $("#taskList"), board = $("#taskBoard");
     if (!list || !board) return;
@@ -69,16 +122,30 @@
     const recentTaskId = state().handoff?.recentTaskId || "";
     list.classList.toggle("hidden", view !== "list");
     board.classList.toggle("hidden", view !== "board");
-    list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>생성 경로</th><th>담당자</th><th>상태</th><th>마감일</th></tr></thead><tbody>${tasks.map(t => `<tr class="${t.id === recentTaskId ? "document-review-highlight" : ""}">
-      <td>${esc(t.title)}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
+    list.innerHTML = `<table class="task-table"><thead><tr><th>업무명</th><th>연결 문서</th><th>생성 경로</th><th>담당자</th><th>상태</th><th>마감일</th></tr></thead><tbody>${tasks.map(t => {
+      const primaryDocument = linkedDocuments(t)[0];
+      const title = primaryDocument
+        ? `<button type="button" class="task-title-link" data-task-document="${esc(primaryDocument.id)}">${esc(t.title)}</button>`
+        : esc(t.title);
+      return `<tr class="${t.id === recentTaskId ? "document-review-highlight" : ""}">
+      <td>${title}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</td><td>${documentLinks(t)}</td><td>${esc(ORIGINS[t.originType] || t.originType || "—")}</td>
       <td>${esc([t.assigneeName || t.assignee?.name, t.assigneeRole || t.assignee?.role].filter(Boolean).join(" · ") || "미지정")}</td>
       <td><span class="status-pill task-status-badge ${statusClass(t.status)}">${esc(t.status)}</span><br>${statusSelect(t)}<br>${action(t)}</td><td>${esc(t.dueDate || "—")}</td>
-    </tr>`).join("") || '<tr><td colspan="5">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
-    board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => `<article class="task-card ${t.id === recentTaskId ? "document-review-highlight" : ""}"><h4>${esc(t.title)}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</h4><p>${esc(t.owner)}</p>${action(t)}</article>`).join("")}</section>`).join("")}</div>`;
+    </tr>`; }).join("") || '<tr><td colspan="6">표시할 업무가 없습니다.</td></tr>'}</tbody></table>`;
+    board.innerHTML = `<div class="board">${["진행 중", "검토 필요", "완료"].map(status => `<section class="board-column"><h3>${status}</h3>${tasks.filter(t => t.status === status).map(t => {
+      const primaryDocument = linkedDocuments(t)[0];
+      return `<article class="task-card ${t.id === recentTaskId ? "document-review-highlight" : ""}"><h4>${primaryDocument ? `<button type="button" class="task-title-link" data-task-document="${esc(primaryDocument.id)}">${esc(t.title)}</button>` : esc(t.title)}${t.id === recentTaskId ? ' <span class="status-pill success">방금 전달됨</span>' : ""}</h4><p>${esc(t.owner)}</p>${documentLinks(t)}${action(t)}</article>`;
+    }).join("")}</section>`).join("")}</div>`;
+    [list, board].forEach(container => container.querySelectorAll("[data-task-document]").forEach(button => button.addEventListener("click", () => openTaskDocument(button.dataset.taskDocument))));
     [list, board].forEach(container => container.querySelectorAll("[data-task-review]").forEach(button => button.addEventListener("click", () => openReview(button.dataset.taskReview))));
     [list, board].forEach(container => container.querySelectorAll("[data-task-status]").forEach(select => select.addEventListener("change", async event => {
       const taskId = event.target.dataset.taskStatus;
       const previous = (state().tasks || []).find(task => task.id === taskId)?.status || "진행 중";
+      if (event.target.value === "완료" && previous !== "완료") {
+        event.target.value = previous;
+        openReview(taskId);
+        return;
+      }
       try {
         await window.LingoTaskSync.updateTaskStatus(taskId, event.target.value);
       } catch (cause) {
@@ -115,14 +182,15 @@
     const card = document.createElement("section");
     reviewPanel = card;
     card.className = "task-completion-review glass-panel";
-    card.innerHTML = `<header><h3 tabindex="-1">업무 완료 리뷰</h3><button type="button" class="button ghost-btn" data-close>닫기</button></header>
+    card.innerHTML = `<header><h3 tabindex="-1">업무 완료 여부 확인</h3><button type="button" class="button ghost-btn" data-close>아직 완료하지 않기</button></header>
       <strong>${esc(task.title)}</strong>
       ${done ? `<p class="help">${review ? "저장된 완료 리뷰입니다." : "저장된 완료 리뷰가 없습니다."}</p>
         <ul>${(review?.issues || []).map(issue => `<li>${esc(issue)}</li>`).join("")}</ul><p class="task-review-memo">${esc(review?.memo || "")}</p>
         <small>${esc(review?.completed_at ? new Date(review.completed_at).toLocaleString("ko-KR") : "")}</small>` : `<form>
         <fieldset><legend>업무 중 있었던 이슈를 선택해주세요. (선택)</legend>${ISSUES.map((issue, index) => `<label><input type="checkbox" name="issue" value="${index}"> <span>${issue}</span></label>`).join("")}</fieldset>
         <label>메모 (선택)<textarea class="textarea" name="memo" rows="4"></textarea></label>
-        <p role="status" class="help" data-review-status></p><button type="submit" class="button primary-btn">리뷰 저장하고 완료</button></form>`}`;
+        <p class="help">완료할 준비가 되었을 때만 아래 버튼을 누르세요. 닫으면 현재 상태가 유지됩니다.</p>
+        <p role="status" class="help" data-review-status></p><button type="submit" class="button primary-btn">리뷰 저장 후 업무 완료</button></form>`}`;
     card.querySelector("[data-close]").onclick = () => { card.remove(); reviewPanel = null; };
     panel.prepend(card);
     $("#appFrame")?.classList.remove("sidebar-collapsed");
@@ -172,5 +240,5 @@
 
   window.addEventListener("rinco:tasks-changed", refresh);
   window.addEventListener("hashchange", () => { reviewPanel?.remove(); reviewPanel = null; });
-  window.LingoTaskDashboard = { refresh, render, openReview, showRecommendation };
+  window.LingoTaskDashboard = { refresh, render, openReview, openTaskDocument, showRecommendation };
 })();

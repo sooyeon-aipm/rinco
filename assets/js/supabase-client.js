@@ -427,16 +427,22 @@
       }, []);
     await Promise.all(documents.map((item) => {
       if (!isUuid(item.id)) item.id = newId();
+      const databaseStatus = item.status === "완결" || item.finalizedAt
+        ? "approved"
+        : (String(item.status || "").includes("검토") ? "reviewing" : "draft");
       return upsert("documents", {
         id: item.id, project_id: state.project.id, created_by: user.id, title: item.title || `${state.project.name} ${item.docType || "PRD"}`,
-        document_type: item.docType || "PRD", version: item.version || "v1.0", status: "draft",
+        document_type: item.docType || "PRD", version: item.version || "v1.0", status: databaseStatus,
         overview: item.sections?.overview || "", user_flow: item.sections?.flow || "", done_criteria: item.sections?.done || "",
         content: {
           markdownContent: item.markdownContent || "",
           renderedHtml: item.renderedHtml || null,
           sections: item.sections || {},
           confirmedNotes: item.confirmedNotes || [],
-          prdInterview: item.prdInterview || null
+          prdInterview: item.prdInterview || null,
+          uiStatus: item.status || "초안",
+          finalizedAt: item.finalizedAt || null,
+          finalizedByUser: Boolean(item.finalizedByUser)
         }
       });
     }));
@@ -542,12 +548,14 @@
       if (document) {
         const content = document.content && typeof document.content === "object" ? document.content : {};
         draft.document = {
-          ...draft.document, id: document.id, title: document.title, docType: document.document_type || "PRD", version: document.version, status: document.status,
+          ...draft.document, id: document.id, title: document.title, docType: document.document_type || "PRD", version: document.version, status: content.uiStatus || (document.status === "approved" ? "완결" : "초안"),
           markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
           sections: content.sections || { overview: document.overview || "", flow: document.user_flow || "", done: document.done_criteria || "", exceptions: [], requirements: requirements.map((item) => ({ dbId: item.id, id: item.requirement_code, title: item.title, body: item.body || "", confirmed: item.is_confirmed })) },
           reviews,
           confirmedNotes: content.confirmedNotes || [],
-          prdInterview: content.prdInterview || null
+          prdInterview: content.prdInterview || null,
+          finalizedAt: content.finalizedAt || null,
+          finalizedByUser: Boolean(content.finalizedByUser)
         };
       }
       draft.prdVersions = prdDocuments
@@ -559,13 +567,15 @@
             title: item.title,
             docType: "PRD",
             version: item.version || "v1.0",
-            status: item.status,
+            status: content.uiStatus || (item.status === "approved" ? "완결" : "초안"),
             markdownContent: content.markdownContent || "",
             renderedHtml: content.renderedHtml || null,
             sections: content.sections || { overview: item.overview || "", flow: item.user_flow || "", done: item.done_criteria || "", exceptions: [], requirements: [] },
             reviews: reviewsByDocument.get(item.id) || [],
             confirmedNotes: content.confirmedNotes || [],
-            prdInterview: content.prdInterview || null
+            prdInterview: content.prdInterview || null,
+            finalizedAt: content.finalizedAt || null,
+            finalizedByUser: Boolean(content.finalizedByUser)
           };
         });
       const featureDocument = documents.find((item) => ["기능명세서", "기능정의서", "feature_spec"].includes(item.document_type));
@@ -573,11 +583,13 @@
       if (featureDocument) {
         const content = featureDocument.content && typeof featureDocument.content === "object" ? featureDocument.content : {};
         draft.funcSpecDocument = {
-          id: featureDocument.id, title: featureDocument.title, docType: "기능정의서", version: featureDocument.version, status: featureDocument.status,
+          id: featureDocument.id, title: featureDocument.title, docType: "기능정의서", version: featureDocument.version, status: content.uiStatus || (featureDocument.status === "approved" ? "완결" : "초안"),
           markdownContent: content.markdownContent || "", renderedHtml: content.renderedHtml || null,
           sections: content.sections || { overview: featureDocument.overview || "", flow: featureDocument.user_flow || "", done: featureDocument.done_criteria || "", exceptions: [], requirements: [] },
           reviews: reviewsByDocument.get(featureDocument.id) || [],
-          confirmedNotes: content.confirmedNotes || []
+          confirmedNotes: content.confirmedNotes || [],
+          finalizedAt: content.finalizedAt || null,
+          finalizedByUser: Boolean(content.finalizedByUser)
         };
       }
       draft.tasks = tasks;
