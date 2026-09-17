@@ -58,6 +58,15 @@
     window.LingoAuthUi?.refresh?.();
   }
 
+  function readStoredSession() {
+    try {
+      return JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    } catch (_) {
+      localStorage.removeItem(AUTH_KEY);
+      return null;
+    }
+  }
+
   function getUtSessionId() {
     try {
       const existing = sessionStorage.getItem(UT_SESSION_KEY);
@@ -188,7 +197,7 @@
 
   async function initAuth() {
     if (!configured()) return null;
-    session = readCallbackSession() || JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    session = readCallbackSession() || readStoredSession();
     if (!session?.access_token) return null;
     try {
       await getAccessToken();

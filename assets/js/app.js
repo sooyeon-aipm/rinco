@@ -5955,34 +5955,41 @@ ${currentPathStr}
   // ========================================================
   // Boot & Initialization
   // ========================================================
+  function recoverFromBootError(error) {
+    console.error("[Rinco Boot] 초기화 실패", error);
+    document.body.dataset.route = "home";
+    $$(".view-panel").forEach((panel) => panel.classList.remove("is-active"));
+    $("#view-home")?.classList.add("is-active");
+  }
+
   async function boot() {
-    if (window.LingoSupabase) {
-      await window.LingoSupabase.initAuth();
+    try {
+      if (window.LingoSupabase) {
+        await window.LingoSupabase.initAuth();
+      }
+      if (new URLSearchParams(location.search).get("demo") === "1") {
+        save((draft) => { draft.setupComplete = true; });
+      }
+
+      if (window.LingoComponents && typeof window.LingoComponents.init === "function") {
+        window.LingoComponents.init();
+      }
+      window.LingoAuthUi?.refresh();
+
+      initProjectSetup();
+      initRoleSetup();
+      initProjectHome();
+      initDraft();
+      initReview();
+      initTasks();
+      initHandoff();
+      initDocumentExport();
+
+      window.addEventListener("hashchange", handleRoute);
+      handleRoute();
+    } catch (error) {
+      recoverFromBootError(error);
     }
-    if (new URLSearchParams(location.search).get("demo") === "1") {
-      save((draft) => { draft.setupComplete = true; });
-    }
-
-    if (window.LingoComponents && typeof window.LingoComponents.init === "function") {
-      window.LingoComponents.init();
-    }
-    window.LingoAuthUi?.refresh();
-
-    // Initialize all views once
-    initProjectSetup();
-    initRoleSetup();
-    initProjectHome();
-    initDraft();
-    initReview();
-    initTasks();
-    initHandoff();
-    initDocumentExport();
-
-    // Hash change event listener
-    window.addEventListener("hashchange", handleRoute);
-
-    // Initial routing
-    handleRoute();
   }
 
   if (document.readyState === "loading") {
