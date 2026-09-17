@@ -2945,11 +2945,6 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       return;
     }
     const isGenerating = doc.status === "AI 초안 생성 중";
-    const hasPRD = hasPrdContent(doc);
-    const requestedPrdView = doc.prdInterview?.view;
-    const prdView = isGenerating ? "generating" : (hasPRD && requestedPrdView !== "intake" ? "draft" : "intake");
-    const isPrdIntake = doc.docType === "PRD" && prdView === "intake";
-    if (isPrdIntake) trackPrdIntakeOpened();
     const hasStoredDocumentContent = Boolean(
       String(doc.markdownContent || "").trim() ||
       String(doc.renderedHtml || "").trim() ||
@@ -2959,6 +2954,11 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
       String(doc.sections?.flow || "").trim() ||
       String(doc.sections?.done || "").trim()
     );
+    const hasPRD = hasPrdContent(doc) && hasStoredDocumentContent;
+    const requestedPrdView = doc.prdInterview?.view;
+    const prdView = isGenerating ? "generating" : (hasPRD && requestedPrdView !== "intake" ? "draft" : "intake");
+    const isPrdIntake = doc.docType === "PRD" && prdView === "intake";
+    if (isPrdIntake) trackPrdIntakeOpened();
     const hasDocument = Boolean(doc.title && hasStoredDocumentContent);
     const isCompleted = hasDocument && !isPrdIntake && !isGenerating && doc.status !== "초안 작성 중";
     const documentExportMenu = document.querySelector('[data-export-document-type="document"]');
@@ -3062,8 +3062,8 @@ RINCO의 역할 체계, 화면 구성, AI 기능, 연동 정책을 다른 프로
         body.innerHTML = `
           <div class="doc-meta"><span class="status-pill warning"><span class="status-dot"></span>작성 정보 확인</span><span class="status-pill">문서 버전 ${doc.version || "v1.0"}</span></div>
           <div class="prd-intake-content">
-            <h3>PRD 생성</h3>
-            <p class="help">핵심 내용만 간단히 적어도 괜찮아요. 모르면 미정이라고 적어도 됩니다.</p>
+            <h3>PRD에 필요한 핵심 정보를 입력해 주세요</h3>
+            <p class="help">아래 5개 질문에 답하면 AI가 PRD 초안을 생성합니다. 모르는 항목은 ‘미정’이라고 입력해도 됩니다.</p>
             <form class="prd-interview-form">
               ${PRD_INTAKE_QUESTIONS.map((question, index) => `<label class="field"><span class="label">${index + 1}. ${question.label}</span><textarea class="textarea" name="${question.id}" rows="2" required placeholder="간단히 입력해 주세요.">${escapeHTML(answerValues[question.id] || "")}</textarea><span class="prd-field-validation" data-prd-validation="${question.id}" aria-live="polite"></span></label>`).join("")}
               <p class="prd-intake-validation-summary" aria-live="polite">5개 질문을 모두 입력하면 PRD를 생성할 수 있습니다. (${completedAnswerCount}/5)</p>
