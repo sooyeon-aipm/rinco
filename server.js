@@ -140,7 +140,7 @@ async function handleRequest(req, res) {
   const requestUrl = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = decodeURIComponent(requestUrl.pathname);
 
-  if ((pathname === "/env.js" || pathname === "/api/env") && (req.method === "GET" || req.method === "HEAD")) {
+  if ((pathname === "/env.js" || pathname === "/api/runtime-config") && (req.method === "GET" || req.method === "HEAD")) {
     const envScript = `window.ENV = ${JSON.stringify({
       SUPABASE_URL,
       SUPABASE_ANON_KEY

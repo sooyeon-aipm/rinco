@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/env.js", "destination": "/api/env" }
+    { "source": "/env.js", "destination": "/api/runtime-config" }
   ],
   "functions": {
     "api/*.js": {
