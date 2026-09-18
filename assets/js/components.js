@@ -170,7 +170,15 @@
           if (!result.requiresEmailConfirmation) authModal?.close();
         } else {
           await window.LingoSupabase.signInWithPassword(formData.get("email"), formData.get("password"));
-          authModal?.close();
+          let workspaceSyncFailed = false;
+          try {
+            await window.LingoSupabase.reconcileLocalWorkspace?.();
+          } catch (syncError) {
+            workspaceSyncFailed = true;
+            console.warn("[Auth] 로그인 후 프로젝트 동기화 실패", syncError);
+            authStatus.textContent = "로그인은 완료됐지만 프로젝트 저장에 실패했습니다. 페이지를 새로고침해 다시 시도해 주세요.";
+          }
+          if (!workspaceSyncFailed) authModal?.close();
         }
         refresh();
       } catch (error) {

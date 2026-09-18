@@ -6439,6 +6439,11 @@ ${currentPathStr}
     try {
       if (window.LingoSupabase) {
         await window.LingoSupabase.initAuth();
+        try {
+          await window.LingoSupabase.reconcileLocalWorkspace?.();
+        } catch (error) {
+          console.warn("[Auth] 기존 프로젝트 복원 실패", error);
+        }
       }
       if (new URLSearchParams(location.search).get("demo") === "1") {
         save((draft) => { draft.setupComplete = true; });

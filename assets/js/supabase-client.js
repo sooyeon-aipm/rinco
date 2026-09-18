@@ -482,6 +482,17 @@
     return select("projects", `select=id,name,goal,status,updated_at&status=eq.active&order=updated_at.desc`);
   }
 
+  async function reconcileLocalWorkspace() {
+    if (!user) return false;
+    const localState = window.LingoStore?.get?.();
+    if (!localState?.setupComplete || !localState.project?.name) return false;
+    const projects = await listProjects();
+    const existing = projects.find((project) => project.id === localState.project.id);
+    if (existing) return loadWorkspace(existing.id);
+    await syncState(localState);
+    return true;
+  }
+
   async function loadWorkspace(projectId) {
     if (!user) return false;
     if (!isUuid(projectId)) return false;
@@ -626,5 +637,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, reconcileLocalWorkspace, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
 })();
