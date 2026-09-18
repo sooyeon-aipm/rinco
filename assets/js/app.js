@@ -6418,7 +6418,7 @@ ${currentPathStr}
           taskTitle: `${current.project?.name || "링코 프로젝트"} 개발 착수 및 구현`,
           artifacts
         });
-        save((draft) => { draft.handoff.recentTaskId = taskResult?.task?.id || ""; });
+        save((draft) => { draft.handoff.recentTaskId = taskResult?.task?.dbId || taskResult?.task?.id || ""; });
         if (window.LingoSupabase?.getUser?.()) await window.LingoSupabase.syncState(state());
         if (live) { live.className = "help status-pill success"; live.textContent = "✓ 문서 3종 전달과 신규 실행 Task 저장이 완료되었습니다."; }
         navigate("tasks");
