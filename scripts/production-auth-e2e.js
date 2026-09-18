@@ -106,7 +106,7 @@ async function main() {
     await evaluate("document.querySelector('[data-auth-open]').click(); true");
     await poll(() => evaluate("Boolean(document.querySelector('[data-auth-modal] form'))"));
     await evaluate(`(() => { const form = document.querySelector('[data-auth-form]'); form.elements.email.value = ${JSON.stringify(credentials.RINCO_QA_EMAIL)}; form.elements.password.value = ${JSON.stringify(credentials.RINCO_QA_PASSWORD)}; form.requestSubmit(); return true; })()`);
-    const user = await poll(() => evaluate("window.LingoSupabase.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 25000, "QA 이메일 로그인이 완료되지 않았습니다.");
+    const user = await poll(() => evaluate("window.LingoSupabase?.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 25000, "QA 이메일 로그인이 완료되지 않았습니다.");
     assert.ok(user.id && user.email);
     assert.equal(await evaluate("Boolean(window.LingoSupabase.getAccessToken?.())"), true);
 
@@ -152,19 +152,39 @@ async function main() {
     assert.ok(generated.markdownLength > 100);
     await evaluate("LingoSupabase.syncState(LingoStore.get()).then(() => true)");
 
+    // Real role review and feedback application, followed by the optional PRD completion decision.
+    await poll(() => evaluate("LingoStore.get().reviews?.length > 0 && Boolean(document.querySelector('[data-apply-review]'))"), 90000, "AI 직무별 검토 결과를 표시하지 못했습니다.");
+    const reviewBefore = await evaluate("({ id: LingoStore.get().reviews[0].id, applied: LingoStore.get().reviews[0].applied })");
+    assert.equal(reviewBefore.applied, false);
+    await evaluate("document.querySelector('[data-apply-review]').click(); true");
+    await poll(() => evaluate(`LingoStore.get().reviews.some((item) => item.id === ${JSON.stringify(reviewBefore.id)} && item.applied)`), 15000, "직무별 피드백을 문서에 반영하지 못했습니다.");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-document-finalize]'))"), 10000, "문서 완결 선택지를 표시하지 못했습니다.");
+    await evaluate("window.confirm = () => true; document.querySelector('[data-document-finalize]').click(); true");
+    await poll(() => evaluate("LingoStore.get().document?.status === '완결' && LingoStore.get().document?.prdInterview?.workflowStage === 'ready_for_feature'"), 15000, "PRD 완결 상태를 저장하지 못했습니다.");
+
+    // The next document starts only from the completed PRD, through the production UI button.
+    await evaluate("document.querySelector('[data-feature-spec-next]').click(); true");
+    await poll(() => evaluate("Boolean(document.querySelector('.btn-create-feature-doc'))"), 10000, "기능정의서 생성 화면을 열지 못했습니다.");
+    await evaluate("document.querySelector('.btn-create-feature-doc').click(); true");
+    await poll(() => evaluate("LingoStore.get().document?.docType === '기능정의서' && Boolean(LingoStore.get().document?.markdownContent)"), 120000, "기능정의서 실제 AI 초안 생성이 성공하지 않았습니다.");
+    const feature = await evaluate("({ documentId: LingoStore.get().document.id, markdownLength: LingoStore.get().document.markdownContent.length })");
+    assert.ok(feature.markdownLength > 100);
+    await poll(() => evaluate(`(async () => { const token = await LingoSupabase.getAccessToken(); const response = await fetch(window.ENV.SUPABASE_URL + '/rest/v1/documents?select=id,document_type,content&id=eq.${feature.documentId}', { headers: { apikey: window.ENV.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } }); const rows = await response.json(); return rows[0]?.document_type === '기능정의서' && Boolean(rows[0]?.content?.markdownContent); })()`), 30000, "기능정의서 DB 저장을 확인하지 못했습니다.");
+
     // Browser reload plus authenticated Supabase read verifies persistent session and saved workspace.
     await send("Page.reload", { ignoreCache: true });
     await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase)"), 25000, "새로고침 뒤 앱을 다시 열지 못했습니다.");
-    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && Boolean(state.document?.markdownContent) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
+    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && Boolean(state.document?.markdownContent) && Boolean(state.funcSpecDocument?.markdownContent) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length, featureDocumentId: state.funcSpecDocument.id }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
     assert.equal(restored.projectId, project.id);
     assert.equal(restored.documentId, generated.documentId);
+    assert.equal(restored.featureDocumentId, feature.documentId);
 
     const relevantRuntimeErrors = runtimeErrors.filter((message) => !/ResizeObserver loop/i.test(message));
     assert.deepEqual(relevantRuntimeErrors, []);
     assert.deepEqual(networkFailures, []);
     console.log(JSON.stringify({
       result: "PASS",
-      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "refresh_persistence"],
+      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "role_review", "feedback_apply", "prd_optional_finalize", "feature_spec_generation", "feature_spec_persistence", "refresh_persistence"],
       projectId: project.id,
       documentId: generated.documentId,
       markdownLength: generated.markdownLength
