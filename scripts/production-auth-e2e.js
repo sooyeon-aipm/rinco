@@ -125,6 +125,15 @@ async function main() {
     assert.equal(dbProject.id, project.id);
     await evaluate("LingoSupabase.ensureCurrentProjectAccess(LingoStore.get()).then(() => true)");
 
+    // Real project chat: streamed answer must be displayed and both messages persisted with the QA session.
+    const chatPrompt = "이 프로젝트의 핵심 목표를 한 문장으로 요약해 주세요.";
+    await evaluate(`(() => { document.querySelector('#workPrompt').value = ${JSON.stringify(chatPrompt)}; document.querySelector('[data-submit-prompt]').click(); return true; })()`);
+    const chatResult = await poll(() => evaluate("(() => { const button = document.querySelector('[data-submit-prompt]'); const body = document.querySelector('#chatMessagesList .chat-bubble-ai:last-child .chat-ai-body'); const text = body?.textContent?.trim() || ''; return !button?.disabled && text.length > 20 && !/실패|오류/.test(text) && ({ text }); })()"), 90000, "프로젝트 AI 채팅 응답이 완료되지 않았습니다.");
+    assert.ok(chatResult.text.length > 20);
+    const persistedChat = await poll(() => evaluate(`(async () => { const token = await LingoSupabase.getAccessToken(); const base = window.ENV.SUPABASE_URL; const headers = { apikey: window.ENV.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token }; const conversations = await fetch(base + '/rest/v1/ai_conversations?select=id,project_id&project_id=eq.${project.id}&order=updated_at.desc&limit=1', { headers }).then((response) => response.json()); const conversation = conversations[0]; if (!conversation) return null; const messages = await fetch(base + '/rest/v1/ai_messages?select=role,body&conversation_id=eq.' + conversation.id + '&order=created_at.asc', { headers }).then((response) => response.json()); return { conversationId: conversation.id, userSaved: messages.some((item) => item.role === 'user' && item.body === ${JSON.stringify(chatPrompt)}), assistantSaved: messages.some((item) => item.role === 'assistant' && String(item.body || '').trim().length > 20) }; })()`), 15000, "프로젝트 AI 채팅 DB 저장을 확인하지 못했습니다.");
+    assert.equal(persistedChat.userSaved, true);
+    assert.equal(persistedChat.assistantSaved, true);
+
     // This is an authenticated query for an unrelated UUID. It must return no row under RLS.
     const deniedRows = await evaluate("(async () => { const token = await LingoSupabase.getAccessToken(); const base = window.ENV?.SUPABASE_URL; const anonKey = window.ENV?.SUPABASE_ANON_KEY; const response = await fetch(`${base}/rest/v1/projects?id=eq.00000000-0000-4000-8000-000000000000&select=id`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } }); return { status: response.status, rows: await response.json() }; })()");
     assert.equal(deniedRows.status, 200);
@@ -155,7 +164,7 @@ async function main() {
     assert.deepEqual(networkFailures, []);
     console.log(JSON.stringify({
       result: "PASS",
-      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "ai_prd_proposal", "ai_prd_generation", "refresh_persistence"],
+      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "refresh_persistence"],
       projectId: project.id,
       documentId: generated.documentId,
       markdownLength: generated.markdownLength
