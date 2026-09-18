@@ -102,6 +102,13 @@ async function main() {
     await send("Network.enable");
     await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: profileDirectory }).catch(() => null);
     await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase && document.querySelector('[data-auth-open]'))"));
+    if (process.env.RINCO_E2E_UI_BASELINE_ONLY === "1") {
+      const baseline = await evaluate("(async () => ({ fontFamily: getComputedStyle(document.body).fontFamily, fontLoaded: await document.fonts.load('16px \"Wanted Sans\"').then(() => document.fonts.check('16px \"Wanted Sans\"')) }))()");
+      assert.match(baseline.fontFamily, /Wanted Sans/i);
+      assert.equal(baseline.fontLoaded, true);
+      console.log(JSON.stringify({ result: "PASS", checks: ["wanted_sans_loaded"] }));
+      return;
+    }
 
     // Production email/password login through the same UI as a normal QA user.
     await evaluate("document.querySelector('[data-auth-open]').click(); true");
