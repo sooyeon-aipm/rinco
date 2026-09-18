@@ -8,6 +8,7 @@
   // buffer so a valid late response can arrive instead of being aborted by the browser.
   const REQUEST_TIMEOUT_MS = 65000;
   const STREAM_TIMEOUT_MS = 90000;
+  const TRANSIENT_AI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
   function requestHeaders(accessToken) {
     return {
@@ -201,22 +202,30 @@
 
   async function callFeature({ featureKey, projectId = "", documentType = "", role = "", projectContext = {}, featureContext = {}, userInput, model = DEFAULT_MODEL, diagnosticRequestId = "" }) {
     const accessToken = await window.LingoSupabase?.getAccessToken?.();
-    const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/ai-feature`, {
-      method: "POST",
-      headers: {
-        ...requestHeaders(accessToken),
-        ...(diagnosticRequestId ? { "X-Rinco-Diagnostic-Request-Id": diagnosticRequestId } : {})
-      },
-      body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model })
-    });
-    if (!response.ok) throw await createApiError(response, "AI 기능 요청에 실패했습니다.");
-    const result = await parseJsonResponse(response);
-    if (!result.data || typeof result.data !== "object") {
-      const error = new Error("AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.");
-      error.code = "empty_ai_response";
-      throw error;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/ai-feature`, {
+          method: "POST",
+          headers: {
+            ...requestHeaders(accessToken),
+            ...(diagnosticRequestId ? { "X-Rinco-Diagnostic-Request-Id": diagnosticRequestId } : {})
+          },
+          body: JSON.stringify({ featureKey, projectId, documentType, role, projectContext, featureContext, userInput, model })
+        });
+        if (!response.ok) throw await createApiError(response, "AI 기능 요청에 실패했습니다.");
+        const result = await parseJsonResponse(response);
+        if (!result.data || typeof result.data !== "object") {
+          const error = new Error("AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.");
+          error.code = "empty_ai_response";
+          throw error;
+        }
+        return result;
+      } catch (error) {
+        const retryable = TRANSIENT_AI_STATUSES.has(Number(error?.status)) || error?.code === "request_timeout";
+        if (!retryable || attempt === 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
     }
-    return result;
   }
 
   async function projectChatStream({ projectId, conversationId = "", message, projectContext = {}, model = DEFAULT_MODEL, onToken, onDone, onError }) {
