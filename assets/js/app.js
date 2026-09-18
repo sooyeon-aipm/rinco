@@ -735,7 +735,7 @@
     document.body.dataset.route = navigationRoute;
 
     // Toggle view panels
-    const activeViewRoute = route === "screen-spec-review" ? "role-review" : route;
+    const activeViewRoute = route;
     $$(".view-panel").forEach((panel) => {
       if (panel.dataset.view === activeViewRoute) {
         panel.classList.add("is-active");
