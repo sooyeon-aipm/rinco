@@ -493,6 +493,30 @@
     return true;
   }
 
+  async function ensureCurrentProjectAccess(state) {
+    if (!user) {
+      const error = new Error("로그인이 필요합니다.");
+      error.status = 401;
+      error.code = "not_authenticated";
+      throw error;
+    }
+    if (!state?.project?.name || !isUuid(state.project.id)) {
+      const error = new Error("현재 프로젝트 정보가 올바르지 않습니다.");
+      error.status = 400;
+      error.code = "invalid_project";
+      throw error;
+    }
+    const projects = await select("projects", `select=id&id=eq.${state.project.id}&status=eq.active&limit=1`);
+    if (projects[0]) return true;
+    await syncState(state);
+    const persisted = await select("projects", `select=id&id=eq.${state.project.id}&status=eq.active&limit=1`);
+    if (persisted[0]) return true;
+    const error = new Error("현재 프로젝트에 접근할 수 없습니다.");
+    error.status = 403;
+    error.code = "project_access_denied";
+    throw error;
+  }
+
   async function loadWorkspace(projectId) {
     if (!user) return false;
     if (!isUuid(projectId)) return false;
@@ -637,5 +661,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, reconcileLocalWorkspace, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, reconcileLocalWorkspace, ensureCurrentProjectAccess, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
 })();

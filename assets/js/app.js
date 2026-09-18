@@ -1556,10 +1556,13 @@
   }
 
   function friendlyAiError(error) {
+    if (error?.code === "session_expired") return "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.";
+    if (error?.code === "not_authenticated" || error?.status === 401) return "로그인 후 AI 문서를 생성할 수 있습니다. 다시 로그인해 주세요.";
+    if (error?.code === "project_access_denied" || error?.status === 403) return "현재 프로젝트를 계정에 저장하거나, 프로젝트 소유 계정으로 다시 로그인해 주세요.";
+    if (error?.code === "invalid_project") return "프로젝트 정보를 다시 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.";
     if (error?.code === "request_timeout") return "응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.";
     if (error?.code === "invalid_json") return "AI 응답 형식을 확인하지 못했습니다. 다시 시도해 주세요.";
     if (error?.code === "empty_ai_response") return "AI가 빈 응답을 반환했습니다. 다시 시도해 주세요.";
-    if (error?.status === 401 || error?.status === 403) return "로그인 또는 프로젝트 접근 권한을 확인해 주세요.";
     if (error?.status >= 500) return "AI 서버가 일시적으로 불안정합니다. 잠시 후 다시 시도해 주세요.";
     return error?.serverMessage || error?.message || "AI 요청에 실패했습니다.";
   }
@@ -1663,6 +1666,7 @@
       renderDocument();
       try {
         const current = state();
+        await window.LingoSupabase?.ensureCurrentProjectAccess?.(current);
         const result = await window.LingoAPI.callFeature({
           featureKey: "prd_section_proposals",
           projectId: current.project?.id || "",
@@ -2084,7 +2088,9 @@
       let generationStartedAt = 0;
       let generationDocumentType = "";
       try {
-        const s = state();
+        let s = state();
+        await window.LingoSupabase?.ensureCurrentProjectAccess?.(s);
+        s = state();
 
         save((draft) => {
           draft.document = draft.document || {};
