@@ -123,6 +123,19 @@ async function main() {
     }
     assert.ok(user.id && user.email);
     assert.equal(await evaluate("Boolean(window.LingoSupabase.getAccessToken?.())"), true);
+    if (process.env.RINCO_E2E_RESPONSIVE_ONLY === "1") {
+      const project = await poll(() => evaluate("LingoSupabase.listProjects().then((rows) => rows.find((item) => item.id) || null)"), 15000, "반응형 검증용 QA 프로젝트를 찾지 못했습니다.");
+      await evaluate(`LingoSupabase.loadWorkspace(${JSON.stringify(project.id)}).then(() => { navigate('screen-spec'); return true; })`);
+      await poll(() => evaluate("Boolean(document.querySelector('#view-screen-spec .ss-right'))"), 30000, "반응형 검증용 화면설계서를 불러오지 못했습니다.");
+      for (const width of [900, 375]) {
+        await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        const layout = await evaluate("(() => { const panel = document.querySelector('#view-screen-spec .ss-right'); const style = panel && getComputedStyle(panel); return panel && style.display !== 'none' && panel.getBoundingClientRect().width > 0 && { display: style.display, width: Math.round(panel.getBoundingClientRect().width) }; })()");
+        assert.ok(layout, `${width}px에서 화면설계서 우측 패널이 사라졌습니다.`);
+      }
+      await send("Emulation.clearDeviceMetricsOverride");
+      console.log(JSON.stringify({ result: "PASS", checks: ["responsive_screen_spec_panel"] }));
+      return;
+    }
     if (process.env.RINCO_E2E_LOGIN_ONLY === "1") {
       console.log(JSON.stringify({ result: "PASS", checks: ["production_login", "supabase_session"] }));
       return;
