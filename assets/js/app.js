@@ -1798,14 +1798,6 @@
         startPrdInterview();
         return;
       }
-      if (!hasDocumentContent(current.funcSpecDocument) && getPrdWorkflowStage(prdDocument) !== "ready_for_feature") {
-        save((draft) => {
-          if (draft.document?.docType === "PRD") draft.prdDocument = structuredClone(draft.document);
-        });
-        navigate("document-draft");
-        renderDocument();
-        return;
-      }
       save((draft) => {
         if (draft.document?.docType === "PRD") draft.prdDocument = structuredClone(draft.document);
         const existing = draft.funcSpecDocument;
@@ -2037,6 +2029,7 @@
         draft.document.confirmedNotes = [];
         if (docType === "PRD") {
           draft.document.prdInterview = { ...draft.document.prdInterview, generationError: "", view: "draft" };
+          draft.document.prdInterview.workflowStage = "ready_for_feature";
           draft.document.coreSections = {
             background: data.background || "",
             goals: data.goals || "",

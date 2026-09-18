@@ -4,10 +4,10 @@
     return location.protocol === "file:" ? "http://localhost:8080" : "";
   }
   const DEFAULT_MODEL = "claude-4-6-sonnet";
-  // Vercel allows the API route to run for up to 60 seconds. Keep a small client-side
+  // Keep a small client-side buffer above the Vercel function limit so a valid late response can arrive.
   // buffer so a valid late response can arrive instead of being aborted by the browser.
-  const REQUEST_TIMEOUT_MS = 65000;
-  const STREAM_TIMEOUT_MS = 90000;
+  const REQUEST_TIMEOUT_MS = 125000;
+  const STREAM_TIMEOUT_MS = 150000;
   const TRANSIENT_AI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
   function requestHeaders(accessToken) {

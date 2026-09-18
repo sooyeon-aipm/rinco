@@ -1,7 +1,7 @@
 const https = require("https");
 const { parsePotensEvent, parsePotensResponse } = require("./response-parser");
 // Leave a small response/serialization buffer before Vercel's 60 second function limit.
-const UPSTREAM_TIMEOUT_MS = 55000;
+const UPSTREAM_TIMEOUT_MS = 110000;
 
 function upstreamTimeoutError() {
   const error = new Error("AI 서비스 응답 시간이 초과되었습니다.");
