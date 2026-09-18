@@ -1,0 +1,176 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+
+const productionUrl = "https://rinco-ten.vercel.app";
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function readQaCredentials() {
+  const qaPath = path.resolve(__dirname, "..", ".env.qa");
+  if (!fs.existsSync(qaPath)) throw new Error(".env.qa 파일이 없습니다.");
+  const values = Object.fromEntries(fs.readFileSync(qaPath, "utf8").split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#") && line.includes("="))
+    .map((line) => {
+      const index = line.indexOf("=");
+      return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+    }));
+  if (!values.RINCO_QA_EMAIL || !values.RINCO_QA_PASSWORD) {
+    throw new Error(".env.qa에 RINCO_QA_EMAIL과 RINCO_QA_PASSWORD가 모두 필요합니다.");
+  }
+  return values;
+}
+
+async function poll(callback, timeout = 15000, message = "검증 응답 시간이 초과되었습니다.") {
+  const expiresAt = Date.now() + timeout;
+  let lastError;
+  while (Date.now() < expiresAt) {
+    try {
+      const value = await callback();
+      if (value) return value;
+    } catch (error) {
+      lastError = error;
+    }
+    await wait(200);
+  }
+  throw new Error(`${message}${lastError ? ` (${lastError.message})` : ""}`);
+}
+
+async function main() {
+  const credentials = readQaCredentials();
+  const debugPort = 9351;
+  const profileDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rinco-production-qa-"));
+  const edge = spawn("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-first-run",
+    "--disable-extensions",
+    "--disable-background-networking",
+    `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${profileDirectory}`,
+    `${productionUrl}/#/home`
+  ], { stdio: "ignore", windowsHide: true });
+
+  let socket;
+  const runtimeErrors = [];
+  const networkFailures = [];
+  try {
+    const target = await poll(async () => {
+      const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+      const pages = await response.json();
+      return pages.find((item) => item.type === "page" && item.url.startsWith(productionUrl));
+    }, 20000, "운영 사이트 브라우저를 열지 못했습니다.");
+    socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+
+    let sequence = 0;
+    const pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id && pending.has(message.id)) {
+        const callback = pending.get(message.id);
+        pending.delete(message.id);
+        if (message.error) callback.reject(new Error(message.error.message)); else callback.resolve(message.result);
+        return;
+      }
+      if (message.method === "Runtime.exceptionThrown") {
+        runtimeErrors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+      }
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+        runtimeErrors.push(message.params.args.map((item) => item.value || item.description || "").join(" "));
+      }
+      if (message.method === "Network.loadingFailed") networkFailures.push(message.params.errorText || "network failure");
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      sequence += 1;
+      pending.set(sequence, { resolve, reject });
+      socket.send(JSON.stringify({ id: sequence, method, params }));
+    });
+    const evaluate = async (expression) => {
+      const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      return result.result.value;
+    };
+
+    await send("Runtime.enable");
+    await send("Log.enable");
+    await send("Network.enable");
+    await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase && document.querySelector('[data-auth-open]'))"));
+
+    // Production email/password login through the same UI as a normal QA user.
+    await evaluate("document.querySelector('[data-auth-open]').click(); true");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-auth-modal] form'))"));
+    await evaluate(`(() => { const form = document.querySelector('[data-auth-form]'); form.elements.email.value = ${JSON.stringify(credentials.RINCO_QA_EMAIL)}; form.elements.password.value = ${JSON.stringify(credentials.RINCO_QA_PASSWORD)}; form.requestSubmit(); return true; })()`);
+    const user = await poll(() => evaluate("window.LingoSupabase.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 25000, "QA 이메일 로그인이 완료되지 않았습니다.");
+    assert.ok(user.id && user.email);
+    assert.equal(await evaluate("Boolean(window.LingoSupabase.getAccessToken?.())"), true);
+
+    // A new isolated QA project is created through the onboarding UI and saved with the QA JWT.
+    const projectName = `QA E2E ${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    const projectGoal = "운영 Supabase 인증, RLS, 저장 및 AI 생성 검증용 QA 프로젝트";
+    await evaluate("document.querySelector('[data-start]').click(); true");
+    await poll(() => evaluate("location.hash === '#/onboarding-project'"));
+    await evaluate(`(() => { document.querySelector('#projectName').value = ${JSON.stringify(projectName)}; document.querySelector('#projectGoal').value = ${JSON.stringify(projectGoal)}; document.querySelector('[data-next]').click(); return true; })()`);
+    await poll(() => evaluate("location.hash === '#/onboarding-role'"));
+    await evaluate(`(() => { document.querySelector('#userName').value = 'Rinco QA'; document.querySelector('#responsibility').value = '운영 E2E 검증'; const role = document.querySelector('[data-choice-group=role] .choice'); if (!role.getAttribute('aria-pressed') || role.getAttribute('aria-pressed') === 'false') role.click(); document.querySelector('[data-create-project]').click(); return true; })()`);
+    await poll(() => evaluate("location.hash === '#/dashboard' && Boolean(LingoStore.get().project?.id)"), 30000, "QA 프로젝트 생성 또는 DB 저장이 완료되지 않았습니다.");
+    const project = await evaluate("({ id: LingoStore.get().project.id, name: LingoStore.get().project.name })");
+    assert.equal(project.name, projectName);
+    const dbProject = await poll(() => evaluate("LingoSupabase.listProjects().then((rows) => rows.find((row) => row.id === LingoStore.get().project.id) || null)"), 15000, "QA 프로젝트를 Supabase에서 다시 읽지 못했습니다.");
+    assert.equal(dbProject.id, project.id);
+    await evaluate("LingoSupabase.ensureCurrentProjectAccess(LingoStore.get()).then(() => true)");
+
+    // This is an authenticated query for an unrelated UUID. It must return no row under RLS.
+    const deniedRows = await evaluate("(async () => { const token = await LingoSupabase.getAccessToken(); const base = window.ENV?.SUPABASE_URL; const anonKey = window.ENV?.SUPABASE_ANON_KEY; const response = await fetch(`${base}/rest/v1/projects?id=eq.00000000-0000-4000-8000-000000000000&select=id`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } }); return { status: response.status, rows: await response.json() }; })()");
+    assert.equal(deniedRows.status, 200);
+    assert.deepEqual(deniedRows.rows, []);
+
+    // Real production AI call: create the PRD intake proposal, then generate a PRD draft.
+    await evaluate("window.LingoStartPrdInterview(); true");
+    await poll(() => evaluate("LingoStore.get().document?.prdInterview?.proposalStatus === 'ready'"), 90000, "PRD AI 섹션 제안 호출이 성공하지 않았습니다.");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-prd-section-select=\"journey\"]'))"), 10000, "PRD 단계 선택 화면을 표시하지 못했습니다.");
+    await evaluate("document.querySelector('[data-prd-section-select=\"journey\"]').click(); true");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-prd-generate]'))"));
+    assert.equal(await evaluate("document.querySelector('[data-prd-generate]').disabled"), false);
+    await evaluate("document.querySelector('[data-prd-generate]').click(); true");
+    await poll(() => evaluate("Boolean(LingoStore.get().document?.markdownContent) && location.hash === '#/role-review'"), 120000, "PRD 실제 AI 초안 생성이 성공하지 않았습니다.");
+    const generated = await evaluate("({ documentId: LingoStore.get().document.id, markdownLength: LingoStore.get().document.markdownContent.length, projectId: LingoStore.get().project.id })");
+    assert.ok(generated.markdownLength > 100);
+    await evaluate("LingoSupabase.syncState(LingoStore.get()).then(() => true)");
+
+    // Browser reload plus authenticated Supabase read verifies persistent session and saved workspace.
+    await send("Page.reload", { ignoreCache: true });
+    await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase)"), 25000, "새로고침 뒤 앱을 다시 열지 못했습니다.");
+    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && Boolean(state.document?.markdownContent) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
+    assert.equal(restored.projectId, project.id);
+    assert.equal(restored.documentId, generated.documentId);
+
+    const relevantRuntimeErrors = runtimeErrors.filter((message) => !/ResizeObserver loop/i.test(message));
+    assert.deepEqual(relevantRuntimeErrors, []);
+    assert.deepEqual(networkFailures, []);
+    console.log(JSON.stringify({
+      result: "PASS",
+      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "ai_prd_proposal", "ai_prd_generation", "refresh_persistence"],
+      projectId: project.id,
+      documentId: generated.documentId,
+      markdownLength: generated.markdownLength
+    }));
+  } finally {
+    try { socket?.close(); } catch (_) {}
+    edge.kill();
+    await wait(300);
+    if (profileDirectory.startsWith(os.tmpdir())) {
+      try { fs.rmSync(profileDirectory, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (_) {}
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error(error.stack || error);
+  process.exit(1);
+});
