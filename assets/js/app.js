@@ -2310,6 +2310,7 @@
       const actionChips = aiBubble.querySelector(".chat-action-chips");
 
       const getAiErrorMessage = (error) => {
+        if (error?.code === "ai_usage_limit_reached") return "AI 체험 사용량을 모두 사용했어요. 링코의 AI 기능을 체험해주셔서 감사합니다.";
         if (error?.code === "ai_generation_failed") return "AI 응답 생성에 실패했습니다.";
         if (error?.code === "session_expired") return "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.";
         switch (error?.status) {

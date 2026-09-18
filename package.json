@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server.js",
     "preview": "node server.js",
-    "test:mvp": "node scripts/mvp-browser-smoke.js"
+    "test:mvp": "node scripts/mvp-browser-smoke.js",
+    "test:ai-usage": "node server/ai/ai-usage.test.js"
   }
 }

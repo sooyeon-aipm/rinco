@@ -4,6 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const { handleProjectChat } = require("./server/ai/project-chat-handler");
 const { runFeature } = require("./server/ai/feature-handler");
+const { callAI, callAIStream } = require("./server/ai/potens-client");
+const { createSupabaseRestClient } = require("./server/ai/supabase-rest");
+const { AI_TOKEN_LIMIT, getAiUsageStatus, addAiUsage, isAiUsageLimitReached, createAiUsageLimitError } = require("./server/ai/ai-usage");
 
 function loadEnv() {
   const envPath = path.join(__dirname, ".env");
@@ -118,27 +121,65 @@ function readJsonBody(req) {
   });
 }
 
-function proxyAi(req, res, body, pathname) {
-  const payload = JSON.stringify(body || {});
-  const headers = {
-    "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(payload),
-    Authorization: `Bearer ${POTENS_API_KEY}`
-  };
-  const proxyReq = https.request({ hostname: "ai.potens.ai", port: 443, path: pathname, method: "POST", headers }, (proxyRes) => {
-    const resHeaders = { ...proxyRes.headers };
-    delete resHeaders["transfer-encoding"];
-    delete resHeaders["content-length"];
-    delete resHeaders["access-control-allow-origin"];
-    res.writeHead(proxyRes.statusCode, resHeaders);
-    proxyRes.pipe(res, { end: true });
+function writeSse(res, event) {
+  res.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+async function createAiUsageContext({ user, authorization }) {
+  if (user.isGuest) return null;
+  const supabase = createSupabaseRestClient({
+    baseUrl: SUPABASE_URL,
+    anonKey: SUPABASE_ANON_KEY,
+    authorization
   });
-  proxyReq.setTimeout(50000, () => proxyReq.destroy(new Error("AI service timeout")));
-  proxyReq.on("error", (error) => {
-    if (!res.headersSent) json(res, /timeout/i.test(error.message) ? 504 : 502, { error: "AI proxy request failed", details: error.message });
-    else res.end();
+  const usage = await getAiUsageStatus({ supabase, userId: user.id });
+  if (isAiUsageLimitReached(usage.usedTokens, usage.isUnlimited)) {
+    throw createAiUsageLimitError(usage.usedTokens);
+  }
+  return { supabase, userId: user.id };
+}
+
+async function recordAiUsage(usageContext, tokenUsage) {
+  if (!usageContext) return null;
+  return addAiUsage({ ...usageContext, tokenUsage });
+}
+
+async function handleDirectChat({ res, body, usageContext }) {
+  const result = await callAI({
+    prompt: body.prompt,
+    model: body.model,
+    apiKey: POTENS_API_KEY
   });
-  proxyReq.end(payload);
+  await recordAiUsage(usageContext, result.tokenUsage);
+  return json(res, 200, { message: result.message, token_usage: result.tokenUsage });
+}
+
+async function handleDirectChatStream({ res, body, usageContext }) {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive"
+  });
+  try {
+    const result = await callAIStream({
+      prompt: body.prompt,
+      model: body.model,
+      apiKey: POTENS_API_KEY,
+      onText(text) {
+        writeSse(res, { type: "text", text });
+      }
+    });
+    await recordAiUsage(usageContext, result.tokenUsage);
+    writeSse(res, { type: "done", token_usage: result.tokenUsage });
+  } catch (error) {
+    writeSse(res, {
+      type: "error",
+      status: error.statusCode || 502,
+      code: error.code || "ai_generation_failed",
+      message: error.message || "AI 응답 생성에 실패했습니다."
+    });
+  }
+  res.end();
 }
 
 async function handleRequest(req, res) {
@@ -148,7 +189,8 @@ async function handleRequest(req, res) {
   if ((pathname === "/env.js" || pathname === "/api/runtime-config") && (req.method === "GET" || req.method === "HEAD")) {
     const envScript = `window.ENV = ${JSON.stringify({
       SUPABASE_URL,
-      SUPABASE_ANON_KEY
+      SUPABASE_ANON_KEY,
+      AI_TOKEN_LIMIT
     })};`;
     res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
     if (req.method === "HEAD") return res.end();
@@ -176,6 +218,10 @@ async function handleRequest(req, res) {
     res.setHeader("X-Rinco-Auth-Mode", authenticatedUser ? "authenticated" : "local-guest");
     try {
       const body = await readJsonBody(req);
+      const usageContext = await createAiUsageContext({
+        user,
+        authorization: authenticatedUser ? req.headers.authorization : ""
+      });
       if (pathname === "/api/chat-stream" && body.mode === "project_chat") {
         return await handleProjectChat({
           req,
@@ -183,7 +229,8 @@ async function handleRequest(req, res) {
           body,
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
-          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY }
+          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
+          onTokenUsage: (tokenUsage) => recordAiUsage(usageContext, tokenUsage)
         });
       }
       if (pathname === "/api/ai-feature") {
@@ -192,17 +239,23 @@ async function handleRequest(req, res) {
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
           diagnosticRequestId: req.headers["x-rinco-diagnostic-request-id"],
-          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY }
+          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
+          onTokenUsage: (tokenUsage) => recordAiUsage(usageContext, tokenUsage)
         });
         return json(res, 200, result);
       }
-      return proxyAi(req, res, body, pathname);
+      if (pathname === "/api/chat") return handleDirectChat({ res, body, usageContext });
+      return handleDirectChatStream({ res, body, usageContext });
     } catch (error) {
       console.error("[AI Request] 처리 실패", {
         status: error.statusCode || 500,
         message: error.message
       });
-      return json(res, error.statusCode || 500, { error: error.message || "AI 요청 처리에 실패했습니다." });
+      const errorBody = { error: error.message || "AI 요청 처리에 실패했습니다." };
+      if (error.code) errorBody.code = error.code;
+      if (typeof error.usedTokens === "number") errorBody.used_tokens = error.usedTokens;
+      if (typeof error.limitTokens === "number") errorBody.limit_tokens = error.limitTokens;
+      return json(res, error.statusCode || 500, errorBody);
     }
   }
   const publicPath = pathname === "/" || pathname === "/index.html" || pathname === "/env.js" || pathname.startsWith("/assets/");

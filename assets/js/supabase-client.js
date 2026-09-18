@@ -281,6 +281,16 @@
     return request(`/rest/v1/${table}?${query}`, { headers: { Prefer: "return=representation" } });
   }
 
+  async function getAiUsage() {
+    if (!user) return null;
+    const rows = await select("ai_usage", "select=used_tokens,is_unlimited&limit=1");
+    const usage = Array.isArray(rows) ? rows[0] : null;
+    return {
+      usedTokens: Number.isFinite(Number(usage?.used_tokens)) ? Number(usage.used_tokens) : 0,
+      isUnlimited: Boolean(usage?.is_unlimited)
+    };
+  }
+
   function dbId(item) {
     if (!isUuid(item.dbId)) item.dbId = newId();
     return item.dbId;
@@ -661,5 +671,5 @@
     }, delay);
   }
 
-  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, syncState, reconcileLocalWorkspace, ensureCurrentProjectAccess, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
+  window.LingoSupabase = { configured, initAuth, signInWithGoogle, signInWithPassword, signUpWithPassword, signOut, getUser: () => user, getAccessToken, getAiUsage, syncState, reconcileLocalWorkspace, ensureCurrentProjectAccess, saveScreenSpec, saveTask, listTasks, completeTask, listProjects, loadWorkspace, autoSaveDebounced, trackUtEvent };
 })();

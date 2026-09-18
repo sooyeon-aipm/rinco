@@ -129,7 +129,7 @@ function selectGenerationContext(projectContext, body) {
   return projectContext;
 }
 
-async function runFeature({ body, user, authorization, config, diagnosticRequestId = "" }) {
+async function runFeature({ body, user, authorization, config, diagnosticRequestId = "", onTokenUsage }) {
   const userInput = String(body.userInput || "").trim();
   if (userInput.length < 2 || userInput.length > 12000) {
     const error = new Error("AI 기능 요청 내용이 올바르지 않습니다.");
@@ -189,6 +189,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     });
     throw error;
   }
+  await onTokenUsage?.(result.tokenUsage);
   perfLog(perf, "initial_stream_complete", {
     endpoint: stream ? "/api/chat-stream" : "/api/chat",
     elapsedMs: perfElapsed(perf),
@@ -211,7 +212,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     return {
       featureKey: request.featureKey,
       data,
-      token_usage: result.tokenUsage
+      token_usage: totalTokenUsage
     };
   } catch (error) {
     perfLog(perf, "initial_parse_or_validation_failed", {
@@ -243,6 +244,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
       });
       throw retryError;
     }
+    await onTokenUsage?.(result.tokenUsage);
     perfLog(perf, "retry_response_received", {
       endpoint: "/api/chat",
       elapsedMs: Date.now() - retryStartedAt,
@@ -262,7 +264,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
       return {
         featureKey: request.featureKey,
         data,
-        token_usage: result.tokenUsage
+        token_usage: totalTokenUsage
       };
     } catch (error) {
       perfLog(perf, "retry_parse_or_validation_failed", {

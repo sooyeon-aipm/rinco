@@ -54,6 +54,9 @@ function createSupabaseRestClient({ baseUrl, anonKey, authorization }) {
     },
     update(table, filters, payload) {
       return request("PATCH", `/rest/v1/${table}?${filters}`, payload, { Prefer: "return=minimal" });
+    },
+    rpc(functionName, payload) {
+      return request("POST", `/rest/v1/rpc/${functionName}`, payload, { Prefer: "return=representation" });
     }
   };
 }

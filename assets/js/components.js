@@ -138,12 +138,44 @@
     const authTitle = document.getElementById("authModalTitle");
     const authSubmit = document.querySelector("[data-auth-submit]");
     const authStatus = document.querySelector("[data-auth-status]");
+    const aiUsage = document.getElementById("aiUsage");
+    const aiTokenLimit = Number(window.ENV?.AI_TOKEN_LIMIT || 0);
     let signUpMode = false;
+    const refreshAiUsage = async () => {
+      const signedIn = Boolean(window.LingoSupabase?.getUser());
+      if (!aiUsage) return;
+      if (!signedIn) {
+        aiUsage.hidden = true;
+        return;
+      }
+      try {
+        const usage = await window.LingoSupabase?.getAiUsage?.();
+        if (!usage) {
+          aiUsage.hidden = true;
+          return;
+        }
+        if (usage.isUnlimited) {
+          aiUsage.textContent = "AI 사용량 · 제한 없음";
+        } else if (aiTokenLimit > 0) {
+          const percent = Math.min(100, Math.floor((usage.usedTokens / aiTokenLimit) * 100));
+          aiUsage.textContent = `AI 사용량 ${percent}%`;
+          aiUsage.title = `${usage.usedTokens.toLocaleString()} / ${aiTokenLimit.toLocaleString()}`;
+        } else {
+          aiUsage.hidden = true;
+          return;
+        }
+        aiUsage.hidden = false;
+      } catch (error) {
+        aiUsage.hidden = true;
+        console.warn("[AI usage] 조회 실패", error);
+      }
+    };
     const refresh = () => {
       const signedIn = Boolean(window.LingoSupabase?.getUser());
       if (authOpenButton) authOpenButton.hidden = signedIn;
       if (loginButton) loginButton.hidden = signedIn;
       if (signOutButton) signOutButton.hidden = !signedIn;
+      refreshAiUsage();
     };
     authOpenButton?.addEventListener("click", () => {
       authStatus.textContent = "";
@@ -197,6 +229,7 @@
     signOutButton?.addEventListener("click", () => window.LingoSupabase?.signOut());
     refresh();
     window.LingoAuthUi = { refresh };
+    window.LingoAiUsageUi = { refresh: refreshAiUsage };
   }
 
   let initialized = false;

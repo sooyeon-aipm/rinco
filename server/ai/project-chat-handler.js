@@ -32,7 +32,7 @@ function buildLocalContext(body) {
   };
 }
 
-async function handleProjectChat({ req, res, body, user, authorization, config }) {
+async function handleProjectChat({ req, res, body, user, authorization, config, onTokenUsage }) {
   const projectId = String(body.projectId || "");
   const conversationId = body.conversationId ? String(body.conversationId) : "";
   const message = String(body.message || "").trim();
@@ -90,6 +90,7 @@ async function handleProjectChat({ req, res, body, user, authorization, config }
         writeSse(res, { type: "text", text });
       }
     });
+    await onTokenUsage?.(result.tokenUsage);
 
     if (answer.trim() && supabase && activeConversationId) {
       try {

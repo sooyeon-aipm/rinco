@@ -875,6 +875,17 @@ body[data-route="onboarding-role"] .content {
   color: var(--color-text);
 }
 
+.ai-usage {
+  padding: 6px 9px;
+  border: 1px solid rgba(70,85,112,.14);
+  border-radius: var(--radius-round);
+  background: rgba(255,255,255,.62);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .search {
   min-width: 240px;
   max-width: 340px;

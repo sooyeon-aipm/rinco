@@ -17,18 +17,25 @@
     };
   }
 
+  function refreshAiUsage() {
+    window.LingoAiUsageUi?.refresh?.();
+  }
+
   async function createApiError(response, fallbackMessage) {
     const raw = await response.text();
     let serverMessage = "";
+    let serverCode = "";
     try {
       const data = JSON.parse(raw);
       serverMessage = typeof data?.error === "string" ? data.error : "";
+      serverCode = typeof data?.code === "string" ? data.code : "";
     } catch (_) {
       serverMessage = raw.trim();
     }
 
     const error = new Error(serverMessage || fallbackMessage);
     error.status = response.status;
+    error.code = serverCode || undefined;
     error.serverMessage = serverMessage || fallbackMessage;
     return error;
   }
@@ -87,8 +94,7 @@
       });
 
       if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`API 오류 (${response.status}): ${errText}`);
+        throw await createApiError(response, "AI 요청에 실패했습니다.");
       }
 
       const data = await parseJsonResponse(response);
@@ -97,6 +103,7 @@
         error.code = "empty_ai_response";
         throw error;
       }
+      refreshAiUsage();
       return data; // { message: "...", token_usage: {...} }
     } catch (error) {
       console.error("[Potens AI API Error]", error);
@@ -129,8 +136,7 @@
       });
 
       if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`API 오류 (${response.status}): ${errText}`);
+        throw await createApiError(response, "AI 요청에 실패했습니다.");
       }
 
       const reader = response.body.getReader();
@@ -160,6 +166,7 @@
             } else if (event.type === "done") {
               receivedDone = true;
               onDone?.(event.token_usage);
+              refreshAiUsage();
             } else if (event.type === "error") {
               streamError = new Error(event.message || "AI 응답 생성에 실패했습니다.");
               streamError.status = Number.isInteger(event.status) ? event.status : 502;
@@ -176,6 +183,11 @@
       clearTimeout(streamTimer);
       if (error?.name === "AbortError") error = timeoutError();
       console.warn("[Potens AI Stream Failed, falling back to /api/chat]", error);
+      if (error?.code === "ai_usage_limit_reached") {
+        if (onError) onError(error);
+        else throw error;
+        return;
+      }
       if (receivedToken || receivedDone) {
         if (onError) onError(error);
         else throw error;
@@ -187,6 +199,7 @@
         if (fallbackData && fallbackData.message) {
           if (onToken) onToken(fallbackData.message);
           if (onDone) onDone(fallbackData.token_usage);
+          refreshAiUsage();
           return;
         }
       } catch (fallbackError) {
@@ -219,6 +232,7 @@
           error.code = "empty_ai_response";
           throw error;
         }
+        refreshAiUsage();
         return result;
       } catch (error) {
         const retryable = TRANSIENT_AI_STATUSES.has(Number(error?.status)) || error?.code === "request_timeout";
@@ -279,6 +293,7 @@
               onToken(event.text);
             } else if (event.type === "done" && onDone) {
               onDone(event);
+              refreshAiUsage();
             } else if (event.type === "error") {
               streamError = new Error(event.message || "프로젝트 AI 응답에 실패했습니다.");
               streamError.status = Number.isInteger(event.status) ? event.status : 0;
