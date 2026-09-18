@@ -106,7 +106,7 @@ async function main() {
     await evaluate("document.querySelector('[data-auth-open]').click(); true");
     await poll(() => evaluate("Boolean(document.querySelector('[data-auth-modal] form'))"));
     await evaluate(`(() => { const form = document.querySelector('[data-auth-form]'); form.elements.email.value = ${JSON.stringify(credentials.RINCO_QA_EMAIL)}; form.elements.password.value = ${JSON.stringify(credentials.RINCO_QA_PASSWORD)}; form.requestSubmit(); return true; })()`);
-    const user = await poll(() => evaluate("window.LingoSupabase?.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 25000, "QA 이메일 로그인이 완료되지 않았습니다.");
+    const user = await poll(() => evaluate("window.LingoSupabase?.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 60000, "QA 이메일 로그인이 완료되지 않았습니다.");
     assert.ok(user.id && user.email);
     assert.equal(await evaluate("Boolean(window.LingoSupabase.getAccessToken?.())"), true);
 
@@ -141,19 +141,19 @@ async function main() {
 
     // Real production AI call: create the PRD intake proposal, then generate a PRD draft.
     await evaluate("window.LingoStartPrdInterview(); true");
-    await poll(() => evaluate("LingoStore.get().document?.prdInterview?.proposalStatus === 'ready'"), 90000, "PRD AI 섹션 제안 호출이 성공하지 않았습니다.");
+    await poll(() => evaluate("LingoStore.get().document?.prdInterview?.proposalStatus === 'ready'"), 150000, "PRD AI 섹션 제안 호출이 성공하지 않았습니다.");
     await poll(() => evaluate("Boolean(document.querySelector('[data-prd-section-select=\"journey\"]'))"), 10000, "PRD 단계 선택 화면을 표시하지 못했습니다.");
     await evaluate("document.querySelector('[data-prd-section-select=\"journey\"]').click(); true");
     await poll(() => evaluate("Boolean(document.querySelector('[data-prd-generate]'))"));
     assert.equal(await evaluate("document.querySelector('[data-prd-generate]').disabled"), false);
     await evaluate("document.querySelector('[data-prd-generate]').click(); true");
-    await poll(() => evaluate("Boolean(LingoStore.get().document?.markdownContent) && location.hash === '#/role-review'"), 120000, "PRD 실제 AI 초안 생성이 성공하지 않았습니다.");
+    await poll(() => evaluate("Boolean(LingoStore.get().document?.markdownContent) && location.hash === '#/role-review'"), 150000, "PRD 실제 AI 초안 생성이 성공하지 않았습니다.");
     const generated = await evaluate("({ documentId: LingoStore.get().document.id, markdownLength: LingoStore.get().document.markdownContent.length, projectId: LingoStore.get().project.id })");
     assert.ok(generated.markdownLength > 100);
     await evaluate("LingoSupabase.syncState(LingoStore.get()).then(() => true)");
 
     // Real role review and feedback application, followed by the optional PRD completion decision.
-    await poll(() => evaluate("LingoStore.get().reviews?.length > 0 && Boolean(document.querySelector('[data-apply-review]'))"), 90000, "AI 직무별 검토 결과를 표시하지 못했습니다.");
+    await poll(() => evaluate("LingoStore.get().reviews?.length > 0 && Boolean(document.querySelector('[data-apply-review]'))"), 150000, "AI 직무별 검토 결과를 표시하지 못했습니다.");
     const reviewBefore = await evaluate("({ id: LingoStore.get().reviews[0].id, applied: LingoStore.get().reviews[0].applied })");
     assert.equal(reviewBefore.applied, false);
     await evaluate("document.querySelector('[data-apply-review]').click(); true");
@@ -166,15 +166,47 @@ async function main() {
     await evaluate("document.querySelector('[data-feature-spec-next]').click(); true");
     await poll(() => evaluate("Boolean(document.querySelector('.btn-create-feature-doc'))"), 10000, "기능정의서 생성 화면을 열지 못했습니다.");
     await evaluate("document.querySelector('.btn-create-feature-doc').click(); true");
-    await poll(() => evaluate("LingoStore.get().document?.docType === '기능정의서' && Boolean(LingoStore.get().document?.markdownContent)"), 120000, "기능정의서 실제 AI 초안 생성이 성공하지 않았습니다.");
+    try {
+      await poll(() => evaluate("LingoStore.get().document?.docType === '기능정의서' && Boolean(LingoStore.get().document?.markdownContent)"), 150000, "기능정의서 실제 AI 초안 생성이 성공하지 않았습니다.");
+    } catch (error) {
+      const featureFailure = await evaluate("({ status: LingoStore.get().document?.status || '', error: LingoStore.get().document?.generationError || '', route: location.hash, live: document.querySelector('#documentBodyDraft')?.textContent?.slice(0, 500) || '' })");
+      throw new Error(`${error.message} ${JSON.stringify(featureFailure)}`);
+    }
     const feature = await evaluate("({ documentId: LingoStore.get().document.id, markdownLength: LingoStore.get().document.markdownContent.length })");
     assert.ok(feature.markdownLength > 100);
     await poll(() => evaluate(`(async () => { const token = await LingoSupabase.getAccessToken(); const response = await fetch(window.ENV.SUPABASE_URL + '/rest/v1/documents?select=id,document_type,content&id=eq.${feature.documentId}', { headers: { apikey: window.ENV.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } }); const rows = await response.json(); return rows[0]?.document_type === '기능정의서' && Boolean(rows[0]?.content?.markdownContent); })()`), 30000, "기능정의서 DB 저장을 확인하지 못했습니다.");
 
+    // Feature-spec review/finalization unlocks the screen-spec proposal, generation and screen review flow.
+    await evaluate("navigate('role-review'); true");
+    await poll(() => evaluate("LingoStore.get().document?.id && LingoStore.get().document.id !== LingoStore.get().prdDocument?.id && LingoStore.get().reviews?.length > 0 && Boolean(document.querySelector('[data-apply-review]'))"), 150000, "기능정의서 직무별 검토 결과를 표시하지 못했습니다.");
+    await evaluate("document.querySelector('[data-apply-review]').click(); true");
+    await poll(() => evaluate("LingoStore.get().reviews.some((item) => item.applied)"), 15000, "기능정의서 피드백을 문서에 반영하지 못했습니다.");
+    await evaluate("window.confirm = () => true; document.querySelector('[data-document-finalize]').click(); true");
+    await poll(() => evaluate("LingoStore.get().document?.status === '완결' && Boolean(document.querySelector('[data-screen-spec-next]'))"), 15000, "기능정의서 완결 또는 화면설계서 다음 단계를 표시하지 못했습니다.");
+    await evaluate("document.querySelector('[data-screen-spec-next]').click(); true");
+    await poll(() => evaluate("Boolean(document.querySelector('[data-confirm-create]'))"), 10000, "화면설계서 생성 확인 창을 표시하지 못했습니다.");
+    await evaluate("document.querySelector('[data-confirm-create]').click(); true");
+    await poll(() => evaluate("LingoStore.get().screenSpec?.proposal?.screens?.length > 0 && Boolean(document.querySelector('#view-screen-spec .screen-proposal-list'))"), 150000, "AI 화면 목록 제안이 생성되지 않았습니다.");
+    await evaluate("document.querySelector('#view-screen-spec dialog .primary-btn').click(); true");
+    await poll(() => evaluate("LingoStore.get().screenSpec?.proposal?.status === 'confirmed' && Boolean(document.querySelector('#view-screen-spec .ss-storyboard .primary-btn'))"), 15000, "화면 목록을 확정하거나 화면 생성 화면으로 전환하지 못했습니다.");
+    await evaluate("document.querySelector('#view-screen-spec .ss-storyboard .primary-btn').click(); true");
+    await poll(() => evaluate("(() => { const state = LingoStore.get(); const id = state.screenSpec?.selectedScreenId; const screen = id && state.screenSpec?.generatedScreens?.[id]; return Boolean(screen?.screen?.html) && Array.isArray(screen?.descriptions) && screen.descriptions.length > 0; })()"), 180000, "실제 AI 화면설계서 생성이 성공하지 않았습니다.");
+    const screenSpec = await evaluate("(() => { const state = LingoStore.get(); const id = state.screenSpec.selectedScreenId; const screen = state.screenSpec.generatedScreens[id]; return { screenId: id, descriptionCount: screen.descriptions.length }; })()");
+    assert.ok(screenSpec.descriptionCount > 0);
+    await poll(() => evaluate(`(async () => { const token = await LingoSupabase.getAccessToken(); const response = await fetch(window.ENV.SUPABASE_URL + '/rest/v1/projects?select=screen_spec&id=eq.${project.id}', { headers: { apikey: window.ENV.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } }); const rows = await response.json(); return Boolean(rows[0]?.screen_spec?.generatedScreens?.[${JSON.stringify(screenSpec.screenId)}]?.screen?.html); })()`), 30000, "화면설계서 DB 저장을 확인하지 못했습니다.");
+    await evaluate("document.querySelector('#view-screen-spec .ss-review-panel .primary-btn').click(); true");
+    await poll(() => evaluate("location.hash === '#/screen-spec-review'"), 10000, "화면설계서 검토 화면으로 이동하지 못했습니다.");
+    await poll(() => evaluate("Boolean(Array.from(document.querySelectorAll('#view-screen-spec-review button')).find((button) => /시작/.test(button.textContent) && !button.disabled))"), 10000, "화면설계서 관점별 검토 시작 버튼을 표시하지 못했습니다.");
+    await evaluate("Array.from(document.querySelectorAll('#view-screen-spec-review button')).find((button) => /시작/.test(button.textContent) && !button.disabled).click(); true");
+    await poll(() => evaluate("(() => { const state = LingoStore.get(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return screen?.reviews?.length > 0; })()"), 150000, "화면설계서 AI 관점별 검토 결과를 표시하지 못했습니다.");
+    await poll(() => evaluate("Boolean(document.querySelector('#view-screen-spec-review .review-card .primary-btn:not([disabled])'))"), 10000, "화면설계서 피드백 반영 버튼을 표시하지 못했습니다.");
+    await evaluate("document.querySelector('#view-screen-spec-review .review-card .primary-btn:not([disabled])').click(); true");
+    await poll(() => evaluate("(() => { const state = LingoStore.get(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return screen?.reviews?.some((item) => item.applied); })()"), 15000, "화면설계서 검토 의견을 반영하지 못했습니다.");
+
     // Browser reload plus authenticated Supabase read verifies persistent session and saved workspace.
     await send("Page.reload", { ignoreCache: true });
     await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase)"), 25000, "새로고침 뒤 앱을 다시 열지 못했습니다.");
-    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && Boolean(state.document?.markdownContent) && Boolean(state.funcSpecDocument?.markdownContent) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length, featureDocumentId: state.funcSpecDocument.id }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
+    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && state.document?.id === ${JSON.stringify(generated.documentId)} && Boolean(state.document?.markdownContent) && Boolean(state.funcSpecDocument?.markdownContent) && Boolean(screen?.screen?.html) && screen.reviews?.some((item) => item.applied) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length, featureDocumentId: state.funcSpecDocument.id }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
     assert.equal(restored.projectId, project.id);
     assert.equal(restored.documentId, generated.documentId);
     assert.equal(restored.featureDocumentId, feature.documentId);
@@ -184,7 +216,7 @@ async function main() {
     assert.deepEqual(networkFailures, []);
     console.log(JSON.stringify({
       result: "PASS",
-      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "role_review", "feedback_apply", "prd_optional_finalize", "feature_spec_generation", "feature_spec_persistence", "refresh_persistence"],
+      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "role_review", "feedback_apply", "prd_optional_finalize", "feature_spec_generation", "feature_spec_persistence", "screen_spec_proposal", "screen_spec_generation", "screen_spec_persistence", "screen_spec_review", "screen_spec_feedback_apply", "refresh_persistence"],
       projectId: project.id,
       documentId: generated.documentId,
       markdownLength: generated.markdownLength
