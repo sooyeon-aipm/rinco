@@ -1548,6 +1548,13 @@
     "처리 시간이 조금 걸리고 있어요. 계속 생성 중입니다..."
   ]);
 
+  function hasCompletePrdIntake(source = state()) {
+    const document = source.document?.docType === "PRD" ? source.document : (source.prdDocument || {});
+    const interview = document.prdInterview || {};
+    const answers = interview.sectionDrafts || interview.answers || {};
+    return PRD_CORE_SECTIONS.every((section) => String(answers[section.id] || "").trim());
+  }
+
   function friendlyAiError(error) {
     if (error?.code === "request_timeout") return "응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.";
     if (error?.code === "invalid_json") return "AI 응답 형식을 확인하지 못했습니다. 다시 시도해 주세요.";

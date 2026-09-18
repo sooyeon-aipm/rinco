@@ -282,8 +282,13 @@ async function main() {
     await evaluate("document.querySelector('#docReviewPanel [data-prd-section-next=\"journey\"]').click()");
     await poll(() => evaluate("LingoStore.get().document.prdInterview.activeSection === 'journey'"));
     assert.equal(await evaluate("document.querySelector('#documentBodyDraft [data-prd-section=\"journey\"] .prd-section-heading').getAttribute('aria-current')"), "step");
+    await evaluate("(() => { LingoAPI.callFeature = async () => ({ data: { title: '반려동물 건강관리 PRD', background: '건강 기록이 분산되어 있다.', goals: '기록 확인 시간을 줄인다.', audience: '반려동물 보호자', journey: ['가입', '등록', '기록', '확인', '공유'], requirements: [{ id: 'REQ-001', title: '건강 기록 저장', body: '건강 기록을 저장한다.' }] } }); document.querySelector('[data-prd-generate]').click(); return true; })()");
+    await wait(1500);
+    const generationDebug = await evaluate("({ route: location.hash, status: LingoStore.get().document?.status, view: LingoStore.get().document?.prdInterview?.view, answers: LingoStore.get().document?.prdInterview?.sectionDrafts, hasMarkdown: Boolean(LingoStore.get().document?.markdownContent), apiType: typeof window.LingoGenerateDocument, buttonText: document.querySelector('[data-prd-generate]')?.textContent || '', buttonDisabled: document.querySelector('[data-prd-generate]')?.disabled, body: document.querySelector('#documentBodyDraft')?.textContent?.slice(0, 180) || '' })");
+    if (generationDebug.route !== '#/role-review' || !generationDebug.hasMarkdown) throw new Error('PRD generation failed: ' + JSON.stringify({ generationDebug, runtimeErrors }));
 
     assert.equal(await evaluate("(" + setupReviewState.toString() + ")()"), true);
+    await evaluate("navigate('document-draft'); navigate('role-review'); true");
     await poll(() => evaluate("document.querySelectorAll('#reviewList .review-card').length === 1"));
     assert.equal(await evaluate("['관련 항목','문제','영향','권장 반영안'].every((label) => document.querySelector('#reviewList').textContent.includes(label))"), true);
     await evaluate("document.querySelector('#reviewList [data-apply-review]').click()");
@@ -297,6 +302,11 @@ async function main() {
     assert.equal(await evaluate("Boolean(document.querySelector('[data-document-reopen]'))"), true);
     await evaluate("document.querySelector('[data-document-reopen]').click()");
     await poll(() => evaluate("LingoStore.get().document.status === '보완 중' && location.hash === '#/document-draft'"));
+    await evaluate("(() => { LingoAPI.projectChatStream = async ({ onToken, onDone }) => { onToken('테스트 에이전트 응답'); onDone({ conversation_id: '55555555-5555-4555-8555-555555555555' }); }; navigate('dashboard'); return true; })()");
+    await wait(250);
+    await evaluate("document.querySelector('#workPrompt').value = '현재 프로젝트 상태를 알려줘'; document.querySelector('[data-submit-prompt]').click(); true");
+    await poll(() => evaluate("document.querySelector('#chatMessagesList').textContent.includes('테스트 에이전트 응답')"));
+    assert.equal(await evaluate("document.querySelector('[data-submit-prompt]').disabled"), false);
 
     const handoff = await evaluate("(" + runHandoff.toString() + ")()");
     assert.deepEqual([handoff.cards, handoff.previews, handoff.route, handoff.taskCount, handoff.recentTask], [3, 3, "#/tasks", 6, true]);
