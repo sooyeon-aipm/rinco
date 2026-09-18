@@ -136,6 +136,18 @@ async function main() {
       console.log(JSON.stringify({ result: "PASS", checks: ["responsive_screen_spec_panel"] }));
       return;
     }
+    if (process.env.RINCO_E2E_SCREEN_REVIEW_ONLY === "1") {
+      const project = await poll(() => evaluate("LingoSupabase.listProjects().then((rows) => rows.find((item) => item.id) || null)"), 15000, "화면 검토 검증용 QA 프로젝트를 찾지 못했습니다.");
+      await evaluate(`LingoSupabase.loadWorkspace(${JSON.stringify(project.id)}).then(() => { navigate('screen-spec'); return true; })`);
+      await poll(() => evaluate("Boolean(document.querySelector('#view-screen-spec .ss-review-panel .primary-btn:not([disabled])'))"), 30000, "화면설계서 검토 시작 버튼을 불러오지 못했습니다.");
+      const reviewButton = await evaluate("(async () => { const original = window.LingoOpenScreenSpecReview; window.__screenReviewOpenCalls = 0; window.__screenReviewNativeClicks = 0; window.LingoOpenScreenSpecReview = (...args) => { window.__screenReviewOpenCalls += 1; return original(...args); }; const button = document.querySelector('#view-screen-spec .ss-review-panel .primary-btn'); button.addEventListener('click', () => { window.__screenReviewNativeClicks += 1; }); button.scrollIntoView({ block: 'center', inline: 'nearest' }); await new Promise((resolve) => requestAnimationFrame(resolve)); const rect = button.getBoundingClientRect(); const x = rect.left + rect.width / 2; const y = rect.top + rect.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, hitButton: hit === button || button.contains(hit) }; })()");
+      assert.equal(reviewButton.hitButton, true, "화면설계서 검토 버튼이 다른 요소에 가려져 있습니다.");
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: reviewButton.x, y: reviewButton.y, button: "left", clickCount: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: reviewButton.x, y: reviewButton.y, button: "left", clickCount: 1 });
+      await poll(() => evaluate("location.hash === '#/screen-spec-review'"), 10000, "화면설계서 검토 화면으로 이동하지 못했습니다.");
+      console.log(JSON.stringify({ result: "PASS", checks: ["screen_spec_review_click"] }));
+      return;
+    }
     if (process.env.RINCO_E2E_LOGIN_ONLY === "1") {
       console.log(JSON.stringify({ result: "PASS", checks: ["production_login", "supabase_session"] }));
       return;
@@ -188,7 +200,12 @@ async function main() {
     await poll(() => evaluate("Boolean(document.querySelector('[data-prd-generate]'))"));
     assert.equal(await evaluate("document.querySelector('[data-prd-generate]').disabled"), false);
     await evaluate("document.querySelector('[data-prd-generate]').click(); true");
-    await poll(() => evaluate("Boolean(LingoStore.get().document?.markdownContent) && location.hash === '#/role-review'"), 150000, "PRD 실제 AI 초안 생성이 성공하지 않았습니다.");
+    try {
+      await poll(() => evaluate("Boolean(LingoStore.get().document?.markdownContent) && location.hash === '#/role-review'"), 150000, "PRD 실제 AI 초안 생성이 성공하지 않았습니다.");
+    } catch (error) {
+      const prdFailure = await evaluate("({ status: LingoStore.get().document?.status || '', error: LingoStore.get().document?.generationError || '', route: location.hash, live: document.querySelector('#documentBodyDraft')?.textContent?.slice(0, 500) || '' })");
+      throw new Error(`${error.message} ${JSON.stringify(prdFailure)}`);
+    }
     const generated = await evaluate("({ documentId: LingoStore.get().document.id, markdownLength: LingoStore.get().document.markdownContent.length, projectId: LingoStore.get().project.id })");
     assert.ok(generated.markdownLength > 100);
     await evaluate("LingoSupabase.syncState(LingoStore.get()).then(() => true)");
@@ -241,11 +258,14 @@ async function main() {
     const screenSpec = await evaluate("(() => { const state = LingoStore.get(); const id = state.screenSpec.selectedScreenId; const screen = state.screenSpec.generatedScreens[id]; return { screenId: id, descriptionCount: screen.descriptions.length }; })()");
     assert.ok(screenSpec.descriptionCount > 0);
     await poll(() => evaluate(`(async () => { const token = await LingoSupabase.getAccessToken(); const response = await fetch(window.ENV.SUPABASE_URL + '/rest/v1/projects?select=screen_spec&id=eq.${project.id}', { headers: { apikey: window.ENV.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token } }); const rows = await response.json(); return Boolean(rows[0]?.screen_spec?.generatedScreens?.[${JSON.stringify(screenSpec.screenId)}]?.screen?.html); })()`), 30000, "화면설계서 DB 저장을 확인하지 못했습니다.");
-    await evaluate("(() => { const original = window.LingoOpenScreenSpecReview; window.__screenReviewOpenCalls = 0; window.LingoOpenScreenSpecReview = (...args) => { window.__screenReviewOpenCalls += 1; return original(...args); }; document.querySelector('#view-screen-spec .ss-review-panel .primary-btn').click(); return true; })()");
+    const reviewButton = await evaluate("(async () => { const original = window.LingoOpenScreenSpecReview; window.__screenReviewOpenCalls = 0; window.__screenReviewNativeClicks = 0; window.LingoOpenScreenSpecReview = (...args) => { window.__screenReviewOpenCalls += 1; return original(...args); }; const button = document.querySelector('#view-screen-spec .ss-review-panel .primary-btn'); button.addEventListener('click', () => { window.__screenReviewNativeClicks += 1; }); button.scrollIntoView({ block: 'center', inline: 'nearest' }); await new Promise((resolve) => requestAnimationFrame(resolve)); const rect = button.getBoundingClientRect(); const x = rect.left + rect.width / 2; const y = rect.top + rect.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, hitButton: hit === button || button.contains(hit) }; })()");
+    assert.equal(reviewButton.hitButton, true, "화면설계서 검토 버튼이 다른 요소에 가려져 있습니다.");
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: reviewButton.x, y: reviewButton.y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: reviewButton.x, y: reviewButton.y, button: "left", clickCount: 1 });
     try {
       await poll(() => evaluate("location.hash === '#/screen-spec-review'"), 10000, "화면설계서 검토 화면으로 이동하지 못했습니다.");
     } catch (error) {
-      const reviewRouteFailure = await evaluate("(() => { const button = document.querySelector('#view-screen-spec .ss-review-panel .primary-btn'); const state = LingoStore.get(); return { route: location.hash, button: button ? { text: button.textContent.trim(), disabled: button.disabled, connected: button.isConnected } : null, handler: typeof window.LingoOpenScreenSpecReview, handlerCalls: window.__screenReviewOpenCalls || 0, selectedScreenId: state.screenSpec?.selectedScreenId || '', hasGeneratedScreen: Boolean(state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]?.screen?.html) }; })()");
+      const reviewRouteFailure = await evaluate("(() => { const button = document.querySelector('#view-screen-spec .ss-review-panel .primary-btn'); const state = LingoStore.get(); return { route: location.hash, button: button ? { text: button.textContent.trim(), disabled: button.disabled, connected: button.isConnected } : null, handler: typeof window.LingoOpenScreenSpecReview, nativeClicks: window.__screenReviewNativeClicks || 0, handlerCalls: window.__screenReviewOpenCalls || 0, selectedScreenId: state.screenSpec?.selectedScreenId || '', hasGeneratedScreen: Boolean(state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]?.screen?.html) }; })()");
       throw new Error(`${error.message} ${JSON.stringify(reviewRouteFailure)} ${JSON.stringify(runtimeErrors.slice(-3))}`);
     }
     await poll(() => evaluate("Boolean(Array.from(document.querySelectorAll('#view-screen-spec-review button')).find((button) => /시작/.test(button.textContent) && !button.disabled))"), 10000, "화면설계서 관점별 검토 시작 버튼을 표시하지 못했습니다.");
