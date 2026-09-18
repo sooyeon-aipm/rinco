@@ -106,9 +106,19 @@ async function main() {
     await evaluate("document.querySelector('[data-auth-open]').click(); true");
     await poll(() => evaluate("Boolean(document.querySelector('[data-auth-modal] form'))"));
     await evaluate(`(() => { const form = document.querySelector('[data-auth-form]'); form.elements.email.value = ${JSON.stringify(credentials.RINCO_QA_EMAIL)}; form.elements.password.value = ${JSON.stringify(credentials.RINCO_QA_PASSWORD)}; form.requestSubmit(); return true; })()`);
-    const user = await poll(() => evaluate("window.LingoSupabase?.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 60000, "QA 이메일 로그인이 완료되지 않았습니다.");
+    let user;
+    try {
+      user = await poll(() => evaluate("window.LingoSupabase?.getUser?.() && ({ id: window.LingoSupabase.getUser().id, email: window.LingoSupabase.getUser().email })"), 60000, "QA 이메일 로그인이 완료되지 않았습니다.");
+    } catch (error) {
+      const authFailure = await evaluate("({ status: document.querySelector('[data-auth-status]')?.textContent?.trim() || '', configured: Boolean(window.LingoSupabase?.configured?.()), route: location.hash, runtimeErrors: [] })");
+      throw new Error(`${error.message} ${JSON.stringify(authFailure)}`);
+    }
     assert.ok(user.id && user.email);
     assert.equal(await evaluate("Boolean(window.LingoSupabase.getAccessToken?.())"), true);
+    if (process.env.RINCO_E2E_LOGIN_ONLY === "1") {
+      console.log(JSON.stringify({ result: "PASS", checks: ["production_login", "supabase_session"] }));
+      return;
+    }
 
     // A new isolated QA project is created through the onboarding UI and saved with the QA JWT.
     const projectName = `QA E2E ${new Date().toISOString().replace(/[:.]/g, "-")}`;
@@ -203,10 +213,48 @@ async function main() {
     await evaluate("document.querySelector('#view-screen-spec-review .review-card .primary-btn:not([disabled])').click(); true");
     await poll(() => evaluate("(() => { const state = LingoStore.get(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return screen?.reviews?.some((item) => item.applied); })()"), 15000, "화면설계서 검토 의견을 반영하지 못했습니다.");
 
+    // Task management uses the same project data: actual AI recommendations, task CRUD, completion review and handoff.
+    await evaluate("navigate('tasks'); true");
+    await poll(() => evaluate("location.hash === '#/tasks' && Boolean(document.querySelector('#taskList'))"), 10000, "업무 대시보드로 이동하지 못했습니다.");
+    await poll(() => evaluate("document.querySelectorAll('#aiTaskRecommendations .task-recommendation-card').length > 0"), 150000, "AI 다음 작업 추천 결과를 표시하지 못했습니다.");
+    await evaluate("document.querySelector('#aiTaskRecommendations [data-add-rec]').click(); true");
+    await poll(() => evaluate("LingoStore.get().tasks?.some((item) => item.originType === 'ai_recommendation')"), 30000, "AI 추천 작업을 프로젝트에 추가하지 못했습니다.");
+    const manualTaskTitle = `QA task ${Date.now()}`;
+    await evaluate("document.querySelector('[data-add-task]').click(); true");
+    await poll(() => evaluate("document.querySelector('#addTaskModal')?.style.display === 'block'"), 10000, "새 작업 입력 창을 열지 못했습니다.");
+    await evaluate(`(() => { document.querySelector('#newTaskName').value = ${JSON.stringify(manualTaskTitle)}; document.querySelector('#newTaskAssignee').value = 'Rinco QA'; document.querySelector('#newTaskDueDate').value = '2026-09-30'; document.querySelector('#newTaskBackground').value = '운영 작업 CRUD 및 완료 리뷰 검증'; document.querySelector('#addTaskForm').requestSubmit(); return true; })()`);
+    await poll(() => evaluate(`LingoStore.get().tasks?.find((item) => item.title === ${JSON.stringify(manualTaskTitle)}) || null`), 30000, "수동 작업을 저장하지 못했습니다.");
+    const manualTask = await evaluate(`(() => { const item = LingoStore.get().tasks.find((task) => task.title === ${JSON.stringify(manualTaskTitle)}); return { id: item.id, dbId: item.dbId || item.id }; })()`);
+    await evaluate("document.querySelector('#view-tasks button[data-view=\"board\"]').click(); true");
+    await poll(() => evaluate("!document.querySelector('#taskBoard').classList.contains('hidden')"), 10000, "작업 보드 보기로 전환하지 못했습니다.");
+    await evaluate("document.querySelector('#view-tasks button[data-view=\"list\"]').click(); true");
+    await poll(() => evaluate("!document.querySelector('#taskList').classList.contains('hidden')"), 10000, "작업 목록 보기로 전환하지 못했습니다.");
+    await evaluate(`(() => { const select = document.querySelector('[data-task-status="${manualTask.id}"]'); select.value = '검토 필요'; select.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await poll(() => evaluate(`LingoStore.get().tasks?.some((item) => item.id === ${JSON.stringify(manualTask.id)} && item.status === '검토 필요')`), 30000, "작업 상태를 검토 필요로 변경하지 못했습니다.");
+    await evaluate(`(() => { const select = document.querySelector('[data-task-status="${manualTask.id}"]'); select.value = '완료'; select.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await poll(() => evaluate("Boolean(document.querySelector('.task-completion-review form'))"), 10000, "작업 완료 리뷰 입력 화면을 열지 못했습니다.");
+    await evaluate("(() => { const form = document.querySelector('.task-completion-review form'); form.elements.memo.value = 'Production E2E 완료 리뷰'; form.requestSubmit(); return true; })()");
+    await poll(() => evaluate(`LingoStore.get().tasks?.some((item) => item.id === ${JSON.stringify(manualTask.id)} && item.status === '완료' && item.completionReview?.memo === 'Production E2E 완료 리뷰')`), 30000, "완료 리뷰와 작업 완료 상태를 저장하지 못했습니다.");
+    await evaluate("navigate('handoff'); true");
+    await poll(() => evaluate("location.hash === '#/handoff' && document.querySelectorAll('#handoffArtifacts [data-handoff-document]').length === 3"), 15000, "PRD·기능정의서·화면설계서 전달 자료를 준비하지 못했습니다.");
+    await evaluate("(() => { document.querySelector('#recipient').value = '개발팀'; document.querySelector('#handoffMessage').value = 'Production E2E 전달 검증'; document.querySelector('[data-run-handoff]').click(); return true; })()");
+    try {
+      await poll(() => evaluate("location.hash === '#/tasks' && LingoStore.get().handoff?.status === '전달 완료' && LingoStore.get().handoff?.artifacts?.length === 3 && LingoStore.get().tasks?.some((item) => item.id === LingoStore.get().handoff.recentTaskId)"), 30000, "업무전달과 후속 작업 생성을 저장하지 못했습니다.");
+    } catch (error) {
+      const handoffFailure = await evaluate("({ route: location.hash, live: document.querySelector('#handoffLive')?.textContent?.trim() || '', handoff: LingoStore.get().handoff || {}, taskCount: LingoStore.get().tasks?.length || 0 })");
+      throw new Error(`${error.message} ${JSON.stringify(handoffFailure)}`);
+    }
+
     // Browser reload plus authenticated Supabase read verifies persistent session and saved workspace.
     await send("Page.reload", { ignoreCache: true });
     await poll(() => evaluate("Boolean(window.LingoStore && window.LingoSupabase)"), 25000, "새로고침 뒤 앱을 다시 열지 못했습니다.");
-    const restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && state.document?.id === ${JSON.stringify(generated.documentId)} && Boolean(state.document?.markdownContent) && Boolean(state.funcSpecDocument?.markdownContent) && Boolean(screen?.screen?.html) && screen.reviews?.some((item) => item.applied) && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length, featureDocumentId: state.funcSpecDocument.id }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
+    let restored;
+    try {
+      restored = await poll(() => evaluate(`(() => { const state = LingoStore.get(); const currentUser = LingoSupabase.getUser?.(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; return currentUser?.id === ${JSON.stringify(user.id)} && state.project?.id === ${JSON.stringify(project.id)} && state.document?.id === ${JSON.stringify(generated.documentId)} && Boolean(state.document?.markdownContent) && Boolean(state.funcSpecDocument?.markdownContent) && Boolean(screen?.screen?.html) && screen.reviews?.some((item) => item.applied) && state.handoff?.status === '전달 완료' && state.handoff?.artifacts?.length === 3 && state.tasks?.some((item) => item.id === ${JSON.stringify(manualTask.id)} && item.status === '완료' && item.completionReview?.memo === 'Production E2E 완료 리뷰') && ({ projectId: state.project.id, documentId: state.document.id, markdownLength: state.document.markdownContent.length, featureDocumentId: state.funcSpecDocument.id }); })()`), 30000, "새로고침 뒤 QA 세션 또는 저장 문서를 복원하지 못했습니다.");
+    } catch (error) {
+      const restoreFailure = await evaluate("(() => { const state = LingoStore.get(); const screen = state.screenSpec?.generatedScreens?.[state.screenSpec?.selectedScreenId]; const task = state.tasks?.find((item) => item.id === " + JSON.stringify(manualTask.id) + "); return { userId: LingoSupabase.getUser?.()?.id || '', projectId: state.project?.id || '', documentId: state.document?.id || '', hasPrd: Boolean(state.document?.markdownContent), hasFeature: Boolean(state.funcSpecDocument?.markdownContent), hasScreen: Boolean(screen?.screen?.html), screenReviewApplied: Boolean(screen?.reviews?.some((item) => item.applied)), handoffStatus: state.handoff?.status || '', artifactCount: state.handoff?.artifacts?.length || 0, manualTask: task ? { id: task.id, status: task.status, completionReview: task.completionReview || null } : null }; })()");
+      throw new Error(`${error.message} ${JSON.stringify(restoreFailure)}`);
+    }
     assert.equal(restored.projectId, project.id);
     assert.equal(restored.documentId, generated.documentId);
     assert.equal(restored.featureDocumentId, feature.documentId);
@@ -216,7 +264,7 @@ async function main() {
     assert.deepEqual(networkFailures, []);
     console.log(JSON.stringify({
       result: "PASS",
-      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "role_review", "feedback_apply", "prd_optional_finalize", "feature_spec_generation", "feature_spec_persistence", "screen_spec_proposal", "screen_spec_generation", "screen_spec_persistence", "screen_spec_review", "screen_spec_feedback_apply", "refresh_persistence"],
+      checks: ["production_login", "supabase_session", "rls_allowed_read_write", "rls_unrelated_project_denied", "project_chat_stream", "project_chat_persistence", "ai_prd_proposal", "ai_prd_generation", "role_review", "feedback_apply", "prd_optional_finalize", "feature_spec_generation", "feature_spec_persistence", "screen_spec_proposal", "screen_spec_generation", "screen_spec_persistence", "screen_spec_review", "screen_spec_feedback_apply", "next_action_recommendation", "recommended_task_add", "manual_task_create", "task_view_switch", "task_status_update", "task_completion_review", "handoff", "refresh_persistence"],
       projectId: project.id,
       documentId: generated.documentId,
       markdownLength: generated.markdownLength
