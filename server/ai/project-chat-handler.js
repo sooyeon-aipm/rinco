@@ -84,7 +84,7 @@ async function handleProjectChat({ req, res, body, user, authorization, config, 
     const result = await callAIStream({
       prompt,
       model,
-      apiKey: config.potensApiKey,
+      apiKeys: config.potensApiKeys,
       onText: (text) => {
         answer += text;
         writeSse(res, { type: "text", text });

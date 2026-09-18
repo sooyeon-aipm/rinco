@@ -23,6 +23,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 const ALLOW_LOCAL_GUEST_AI = process.env.ALLOW_LOCAL_GUEST_AI !== "false";
 const ROOT = __dirname;
 const POTENS_API_KEY = process.env.POTENS_API_KEY || "";
+const POTENS_API_KEYS = [POTENS_API_KEY, process.env.POTENS_API_KEY_FALLBACK || ""].filter(Boolean);
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
 const MIME_TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".otf": "font/otf" };
@@ -148,7 +149,7 @@ async function handleDirectChat({ res, body, usageContext }) {
   const result = await callAI({
     prompt: body.prompt,
     model: body.model,
-    apiKey: POTENS_API_KEY
+    apiKeys: POTENS_API_KEYS
   });
   await recordAiUsage(usageContext, result.tokenUsage);
   return json(res, 200, { message: result.message, token_usage: result.tokenUsage });
@@ -164,7 +165,7 @@ async function handleDirectChatStream({ res, body, usageContext }) {
     const result = await callAIStream({
       prompt: body.prompt,
       model: body.model,
-      apiKey: POTENS_API_KEY,
+      apiKeys: POTENS_API_KEYS,
       onText(text) {
         writeSse(res, { type: "text", text });
       }
@@ -210,7 +211,7 @@ async function handleRequest(req, res) {
     }
     if (!API_PATHS.has(pathname)) return json(res, 404, { error: "AI 서버 경로를 찾을 수 없습니다." });
     if (req.method !== "POST") return json(res, 405, { error: "허용되지 않은 요청 방식입니다." });
-    if (!POTENS_API_KEY) return json(res, 500, { error: "POTENS_API_KEY is not configured on the server." });
+    if (!POTENS_API_KEYS.length) return json(res, 500, { error: "POTENS_API_KEY is not configured on the server." });
     const authenticatedUser = await getAuthenticatedUser(req.headers.authorization);
     const guestAllowed = ALLOW_LOCAL_GUEST_AI && isLoopbackRequest(req);
     if (!authenticatedUser && !guestAllowed) return json(res, 401, { error: "로그인이 필요합니다." });
@@ -229,7 +230,7 @@ async function handleRequest(req, res) {
           body,
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
-          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
+          config: { potensApiKeys: POTENS_API_KEYS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
           onTokenUsage: (tokenUsage) => recordAiUsage(usageContext, tokenUsage)
         });
       }
@@ -239,7 +240,7 @@ async function handleRequest(req, res) {
           user,
           authorization: authenticatedUser ? req.headers.authorization : "",
           diagnosticRequestId: req.headers["x-rinco-diagnostic-request-id"],
-          config: { potensApiKey: POTENS_API_KEY, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
+          config: { potensApiKeys: POTENS_API_KEYS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY },
           onTokenUsage: (tokenUsage) => recordAiUsage(usageContext, tokenUsage)
         });
         return json(res, 200, result);

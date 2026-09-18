@@ -8,13 +8,13 @@ function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || "");
 }
 
-async function callFeatureAI({ prompt, model, apiKey, stream, onStreamEvent }) {
-  if (!stream) return callAI({ prompt, model, apiKey });
+async function callFeatureAI({ prompt, model, apiKeys, stream, onStreamEvent }) {
+  if (!stream) return callAI({ prompt, model, apiKeys });
   let message = "";
   const result = await callAIStream({
     prompt,
     model,
-    apiKey,
+    apiKeys,
     onText(text) {
       message += text;
       onStreamEvent?.({ type: "text" });
@@ -169,7 +169,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
     result = await callFeatureAI({
       prompt: request.prompt,
       model,
-      apiKey: config.potensApiKey,
+      apiKeys: config.potensApiKeys,
       stream,
       onStreamEvent(event) {
         if (!perf || event.type !== "text") return;
@@ -233,7 +233,7 @@ async function runFeature({ body, user, authorization, config, diagnosticRequest
       result = await callAI({
         prompt: `${request.prompt}\n\nIMPORTANT: 이전 응답의 형식이 유효하지 않았습니다. 설명, Markdown 코드 펜스, 주석 없이 OUTPUT SCHEMA를 정확히 만족하는 JSON 객체만 반환하세요.`,
         model,
-        apiKey: config.potensApiKey
+        apiKeys: config.potensApiKeys
       });
     } catch (retryError) {
       perfLog(perf, "retry_request_failed", {

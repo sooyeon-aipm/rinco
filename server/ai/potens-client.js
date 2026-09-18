@@ -17,7 +17,40 @@ function processSseLine(line, onEvent) {
   if (event) onEvent(event);
 }
 
-function callAI({ prompt, model, apiKey }) {
+function normalizeApiKeys(apiKey, apiKeys) {
+  return [...new Set([...(Array.isArray(apiKeys) ? apiKeys : []), apiKey]
+    .map((value) => String(value || "").trim())
+    .filter(Boolean))];
+}
+
+function isQuotaExceededError(error) {
+  return error?.statusCode === 429 || [
+    "quota_exceeded",
+    "usage_limit_exceeded",
+    "insufficient_quota"
+  ].includes(error?.code);
+}
+
+async function withApiKeyFallback({ apiKey, apiKeys, request }) {
+  const keys = normalizeApiKeys(apiKey, apiKeys);
+  if (!keys.length) {
+    const error = new Error("POTENS_API_KEY is not configured on the server.");
+    error.statusCode = 500;
+    error.code = "potens_api_key_missing";
+    throw error;
+  }
+
+  for (let index = 0; index < keys.length; index += 1) {
+    try {
+      return await request(keys[index]);
+    } catch (error) {
+      if (!isQuotaExceededError(error) || index === keys.length - 1) throw error;
+      console.warn(`[Potens] API key ${index + 1} quota exceeded; retrying with fallback key ${index + 2}.`);
+    }
+  }
+}
+
+function callAIOnce({ prompt, model, apiKey }) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify({ prompt, model });
     const request = https.request({
@@ -53,7 +86,15 @@ function callAI({ prompt, model, apiKey }) {
   });
 }
 
-function callAIStream({ prompt, model, apiKey, onText }) {
+function callAI({ prompt, model, apiKey, apiKeys }) {
+  return withApiKeyFallback({
+    apiKey,
+    apiKeys,
+    request: (selectedApiKey) => callAIOnce({ prompt, model, apiKey: selectedApiKey })
+  });
+}
+
+function callAIStreamOnce({ prompt, model, apiKey, onText }) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify({ prompt, model });
     const request = https.request({
@@ -112,4 +153,12 @@ function callAIStream({ prompt, model, apiKey, onText }) {
   });
 }
 
-module.exports = { callAI, callAIStream };
+function callAIStream({ prompt, model, apiKey, apiKeys, onText }) {
+  return withApiKeyFallback({
+    apiKey,
+    apiKeys,
+    request: (selectedApiKey) => callAIStreamOnce({ prompt, model, apiKey: selectedApiKey, onText })
+  });
+}
+
+module.exports = { callAI, callAIStream, isQuotaExceededError, withApiKeyFallback };
